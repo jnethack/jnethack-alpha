@@ -489,7 +489,11 @@ get_rnd_line(
     /* decrypt line; make sure that our intermediate buffer is big enough */
     xbufp = (strlen(buf) <= sizeof xbuf - 1) ? &xbuf[0]
             : (char *) alloc((unsigned) strlen(buf) + 1);
+#if 0 /*JP:T*/
     Strcpy(buf, xcrypt(buf, xbufp));
+#else
+    Strcpy(buf, utf8toic(xcrypt(buf, xbufp)));
+#endif
     if (xbufp != &xbuf[0])
         free((genericptr_t) xbufp);
     /* strip padding that makedefs adds to short lines */
@@ -713,7 +717,11 @@ outoracle(boolean special, boolean delphi)
         while (dlb_fgets(line, COLNO, oracles) && strcmp(line, "---\n")) {
             if ((endp = strchr(line, '\n')) != 0)
                 *endp = 0;
+#if 0 /*JP:T*/
             putstr(tmpwin, 0, xcrypt(line, xbuf));
+#else
+            putstr(tmpwin, 0, utf8toic(xcrypt(line, xbuf)));
+#endif
         }
         display_nhwindow(tmpwin, TRUE);
         destroy_nhwindow(tmpwin);
