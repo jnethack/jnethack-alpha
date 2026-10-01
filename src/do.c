@@ -2525,7 +2525,11 @@ void
 maybe_lvltport_feedback(void)
 {
     if (gd.dfr_post_msg
+#if 0 /*JP:T*/
         && !strncmpi(gd.dfr_post_msg, "You materialize", 15)) {
+#else
+        && !STRNCMP2(gd.dfr_post_msg, "あなたは違う階に")) {
+#endif
         /* "You materialize on a different level." */
         pline("%s", gd.dfr_post_msg);
         free((genericptr_t) gd.dfr_post_msg), gd.dfr_post_msg = 0;
@@ -2900,14 +2904,23 @@ cmd_safety_prevention(const char *ucverb, const char *cmddesc,
 
         buf[0] = '\0';
         if (iflags.cmdassist || !(*flagcounter)++)
+#if 0 /*JP:T*/
             Sprintf(buf, "  Use '%s' prefix to force %s.",
                     visctrl(cmd_from_func(do_reqmenu)), cmddesc);
+#else
+            Sprintf(buf, "  それでも%sには'%s'接頭辞を使うこと．",
+                    cmddesc, visctrl(cmd_from_func(do_reqmenu)));
+#endif
 
         if (monster_nearby()) {
             Norep("%s%s", act, buf);
             return TRUE;
         } else if (danger_uprops()) {
+#if 0 /*JP:T*/
             Norep("%s doesn't feel like a good idea right now.", ucverb);
+#else
+            Norep("今%sのは良い考えではなさそうだ．", ucverb);
+#endif
             return TRUE;
         }
     }
@@ -2920,9 +2933,15 @@ cmd_safety_prevention(const char *ucverb, const char *cmddesc,
 int
 donull(void)
 {
+#if 0 /*JP:T*/
     if (cmd_safety_prevention("Waiting", "a no-op (to rest)",
                           "Are you waiting to get hit?",
                           &gd.did_nothing_flag))
+#else
+    if (cmd_safety_prevention("待つ", "休憩する",
+                          "攻撃されるのを待ってるの？",
+                          &gd.did_nothing_flag))
+#endif
         return ECMD_OK;
     return ECMD_TIME; /* Do nothing, but let other things happen */
 }

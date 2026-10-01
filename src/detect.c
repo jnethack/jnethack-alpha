@@ -2390,9 +2390,15 @@ dosearch0(int aflag) /* intrinsic autosearch vs explicit searching */
 int
 dosearch(void)
 {
+#if 0 /*JP:T*/
     if (cmd_safety_prevention("Searching", "another search",
                           "You already found a monster.",
                           &ga.already_found_flag))
+#else
+    if (cmd_safety_prevention("探す", "さらに探す",
+                          "あなたはすでに怪物を見つけている．",
+                          &ga.already_found_flag))
+#endif
         return ECMD_OK;
     return dosearch0(0) ? ECMD_TIME : ECMD_OK;
 }

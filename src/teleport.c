@@ -548,8 +548,13 @@ teleds(coordxy nux, coordxy nuy, int teleds_flags)
     /* this used to take place sooner, but if a --More-- prompt was issued
        then the old map display was shown instead of the new one */
     if (is_teleport && flags.verbose)
+#if 0 /*JP:T*/
         You("materialize in %s location!",
             (nux == u.ux0 && nuy == u.uy0) ? "the same" : "a different");
+#else
+        You("%s場所に実体化した！",
+            (nux == u.ux0 && nuy == u.uy0) ? "同じ" : "違う");
+#endif
     /* if terrain type changes, levitation or flying might become blocked
        or unblocked; might issue message, so do this after map+vision has
        been updated for new location instead of right after u_on_newpos() */
@@ -1583,9 +1588,15 @@ level_tele(void)
         }
     }
 
+#if 0 /*JP:T*/
     schedule_goto(&newlevel, UTOTYPE_NONE, (char *) 0,
                   flags.verbose ? "You materialize on a different level!"
                                 : (char *) 0);
+#else
+    schedule_goto(&newlevel, UTOTYPE_NONE, (char *) 0,
+                  flags.verbose ? "あなたは違う階に実体化した！"
+                                : (char *) 0);
+#endif
 #if 0   /* always wait until end of turn to change level, otherwise code
          * that references monsters as this call stack unwinds won't be
          * able to access them reliably; the do-the-change-now code here
