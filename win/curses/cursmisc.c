@@ -697,7 +697,10 @@ curses_rtrim(char *str)
 
     for (s = str; *s != '\0'; ++s);
     if (s > str)
+/*JP
         for (--s; isspace(*s) && s > str; --s);
+*/
+        for (--s; isspace((uchar) *s) && s > str; --s);
     if (s == str)
         *s = '\0';
     else

@@ -2079,7 +2079,10 @@ notice_mon(struct monst *mtmp)
                      : (!has_mgivenname(mtmp)
                         && !type_is_pname(mtmp->data)) ? ARTICLE_A
                      : ARTICLE_NONE,
+/*JP
                      (mtmp->mpeaceful && !mtmp->mtame) ? "peaceful" : 0,
+*/
+                     (mtmp->mpeaceful && !mtmp->mtame) ? "友好的な" : 0,
                      has_mgivenname(mtmp) ? SUPPRESS_SADDLE : 0, FALSE));
         } else if (!spot) {
             mtmp->mspotted = FALSE;
@@ -2555,7 +2558,10 @@ domove_swap_with_pet(
                      : (!has_mgivenname(mtmp)
                         && !type_is_pname(mtmp->data)) ? ARTICLE_THE
                      : ARTICLE_NONE,
+/*JP
                      (mtmp->mpeaceful && !mtmp->mtame) ? "peaceful" : 0,
+*/
+                     (mtmp->mpeaceful && !mtmp->mtame) ? "友好的な" : 0,
                      has_mgivenname(mtmp) ? SUPPRESS_SADDLE : 0, FALSE),
             mtmp->mpeaceful ? "と場所を入れ換わっ" : "を怖がらせ");
 #endif
