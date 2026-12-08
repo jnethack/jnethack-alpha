@@ -773,7 +773,7 @@ xx|.....|xx
 }}}}}}]], contents = function(m)
             des.region({ region={3,3,3,3}, type="themed", irregular=true,
                          filled=0, joined=false });
-            local nasty_undead = { "giant zombie", "ettin zombie", "vampire lord" };
+            local nasty_undead = { "巨人のゾンビ", "エティンのゾンビ", "吸血鬼の貴族" };
             local chest_spots = { { 2, 2 }, { 3, 2 }, { 2, 3 }, { 3, 3 } };
 
             shuffle(chest_spots)
@@ -787,13 +787,13 @@ xx|.....|xx
             -- "pick-axe", "dwarvish mattock" could be included in the list of
             -- escape items but don't normally generate in containers.
             local escape_items = {
-               "scroll of teleportation", "ring of teleportation",
-               "wand of teleportation", "wand of digging"
+               "瞬間移動の巻物", "瞬間移動の指輪",
+               "瞬間移動の杖", "穴掘りの杖"
             };
             local itm = obj.new(escape_items[math.random(#escape_items)]);
             local itmcls = itm:class()
             local box
-            if itmcls[ "material" ] == "glass" then
+            if itmcls[ "material" ] == "ガラス" then
                   -- explicitly force chest to be unlocked
                   box = des.object({ id = "宝箱", coord = chest_spots[1],
                                     olocked = "no" });

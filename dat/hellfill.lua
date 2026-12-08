@@ -230,7 +230,7 @@ BBBBBBB]], contents = function()
 ..........
 ..........]], contents = function()
    des.exclusion({ type = "teleport", region = { 4,4, 5,5 } });
-   local mons = { "Angel", "D", "H", "L" };
+   local mons = { "天使", "D", "H", "L" };
    des.monster(mons[math.random(1, #mons)], 4,4);
       end });
    end,
