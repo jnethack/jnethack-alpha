@@ -978,7 +978,10 @@ nhl_is_genocided(lua_State *L)
     if (argc == 1) {
         const char *paramstr = luaL_checkstring(L, 1);
         int mgend;
+/*JP
         int i = name_to_mon(paramstr, &mgend);
+*/
+        int i = name_to_mon(utf8toic(paramstr), &mgend);
 
         lua_pushboolean(L, (i != NON_PM)
                         && (svm.mvitals[i].mvflags & G_GENOD)
