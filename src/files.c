@@ -1385,7 +1385,10 @@ plname_from_file(
             gs.SAVEF[sln - xln] = '\0';
     }
 #endif
+/*JP
     nh_uncompress(gs.SAVEF);
+*/
+    nh_uncompress(fqname(gs.SAVEF, SAVEPREFIX, 0));
     if ((nhfp = open_savefile()) != 0) {
         if ((sfstatus = validate(nhfp, filename,
                                 without_wait_synch_per_file)) == SF_UPTODATE) {
@@ -1396,8 +1399,16 @@ plname_from_file(
             get_plname_from_file(nhfp, result, FALSE);
         }
         close_nhfile(nhfp);
+#if 1 /*JP*/
+        /* 展開に失敗すると平文のファイルがない。そのまま圧縮すると、
+           圧縮の失敗の後始末で元の圧縮ファイルが消えるので、
+           開けたときだけ圧縮し直す */
+        nh_compress(fqname(gs.SAVEF, SAVEPREFIX, 0));
+#endif
     }
+#if 0 /*JP*/
     nh_compress(gs.SAVEF);
+#endif
     return result; /* file's plname[]+playmode value */
 }
 #endif /* defined(SELECTSAVED) */
@@ -1587,7 +1598,10 @@ redirect(
         (void) fprintf(stderr,
                        "freopen of %s for %scompress failed; (%d) %s\n",
                        filename, uncomp ? "un" : "", errno, details);
+/*JP
         nh_terminate(EXIT_FAILURE);
+*/
+        _exit(EXIT_FAILURE); /* forked child: no atexit/window-port teardown */
     }
 }
 
@@ -1709,7 +1723,10 @@ docompress_file(const char *filename, boolean uncomp)
         (void) fprintf(stderr, "Exec to %scompress %s failed.\n",
                        uncomp ? "un" : "", filename);
         free((genericptr_t) cfn);
+/*JP
         nh_terminate(EXIT_FAILURE);
+*/
+        _exit(EXIT_FAILURE); /* forked child */
     } else if (f == -1) {
         perror((char *) 0);
         pline("Fork to %scompress %s failed.", uncomp ? "un" : "", filename);
@@ -1849,7 +1866,10 @@ docompress_file(const char *filename, boolean uncomp)
     gzFile compressedfile;
     FILE *uncompressedfile;
 #ifndef SFCTOOL
+/*JP
     char cfn[256];
+*/
+    char cfn[FQN_MAX_FILENAME + sizeof COMPRESS_EXTENSION];
 #else
     char *cfn;
 #endif
