@@ -37,7 +37,7 @@ des.monster("V",niches[3])
 -- gave them titles rather than (or perhaps in addition to) specific names
 -- and we use those titles here.  Marking them as 'waiting' forces them to
 -- start in vampire form instead of vampshifted into bat/fog/wolf form.
-local Vgenod = nh.is_genocided("vampire");
+local Vgenod = nh.is_genocided("吸血鬼");
 local Vnames = { nil, nil, nil };
 if (not Vgenod) then
    Vnames = { "Madame", "Marquise", "Countess" };

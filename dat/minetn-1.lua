@@ -120,10 +120,10 @@ local near_temple = selection.area(17,8, 23,14) & inside
 
 for i = 1, math.random(5,15) do
    if percent(50) then
-      des.monster({ id = "orc-captain", coord = inside:rndcoord(1), peaceful=0 });
+      des.monster({ id = "オークの隊長", coord = inside:rndcoord(1), peaceful=0 });
    else
       if percent(80) then
-         des.monster({ id = "Uruk-hai", coord = inside:rndcoord(1), peaceful=0 })
+         des.monster({ id = "ウルク・ハイ", coord = inside:rndcoord(1), peaceful=0 })
       else
          des.monster({ id = "モルドールのオーク", coord = inside:rndcoord(1), peaceful=0 })
       end

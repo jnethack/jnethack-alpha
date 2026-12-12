@@ -219,7 +219,7 @@ local tutorial_events = {
    {
       func = function()
          if (u.uhunger < 148) then
-            local o = obj.new("blessed food ration");
+            local o = obj.new("祝福された食料");
             o:placeobj(u.ux, u.uy);
             nh.pline("Looks like you're getting hungry.  You'll starve to death, unless you eat something.", true);
             nh.pline("Comestibles are eaten with '" .. nh.eckey("eat") .. "'", true);

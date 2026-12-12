@@ -330,12 +330,6 @@ done_in_by(struct monst *mtmp, int how)
            it overrides the effect of Hallucination on priestname() */
         Strcat(buf, m_monnam(mtmp));
     } else {
-        Strcat(buf, pmname(mptr, Mgender(mtmp)));
-        if (has_mgivenname(mtmp)) {
-            Sprintf(eos(buf), " %s %s",
-                    has_ebones(mtmp) ? "of" : "called",
-                    MGIVENNAME(mtmp));
-        }
 #if 0 /*JP*/
         Strcat(buf, pmname(mptr, Mgender(mtmp)));
         if (has_mgivenname(mtmp)) {
@@ -344,6 +338,8 @@ done_in_by(struct monst *mtmp, int how)
                     MGIVENNAME(mtmp));
         }
 #else
+        if (has_mgivenname(mtmp))
+            Sprintf(eos(buf), "%sという名の", MGIVENNAME(mtmp));
         Strcat(buf, pmname(mptr, Mgender(mtmp)));
 #endif
     }

@@ -195,6 +195,7 @@ stairs_description(
     const char *stairs, *updown;
 
     tolev = sway->tolev;
+#if 0 /*JP*/
     stairs = sway->isladder ? "ladder" : stcase ? "staircase" : "stairs";
     updown = sway->up ? "up" : "down";
 
@@ -231,6 +232,35 @@ stairs_description(
         /* dungeons[].dname is capitalized; undo that for "The <Branch>" */
         (void) strsubst(outbuf, "The ", "the ");
     }
+#else
+    nhUse(stcase);
+    stairs = sway->isladder ? "はしご" : "階段";
+    updown = sway->up ? "上り" : "下り";
+
+    if (!known_branch_stairs(sway)) {
+        outbuf[0] = '\0';
+        if (sway->u_traversed) {
+            boolean specialdepth = (tolev.dnum == quest_dnum
+                                    || single_level_branch(&tolev)); /* knox */
+
+            Sprintf(outbuf, "地下%d階への",
+                    specialdepth ? dunlev(&tolev) : depth(&tolev));
+        }
+        Sprintf(eos(outbuf), "%s%s", updown, stairs);
+    } else if (u.uz.dnum == 0 && u.uz.dlevel == 1 && sway->up) {
+        Sprintf(outbuf, "%s%s%s",
+                !u.uhave.amulet ? "迷宮の外への"
+                : (on_level(&tolev, &earth_level)
+                   || on_level(&tolev, &air_level)
+                   || on_level(&tolev, &fire_level)
+                   || on_level(&tolev, &water_level))
+                  ? "精霊界への分岐の" : "最後の地への分岐の",
+                updown, stairs);
+    } else {
+        Sprintf(outbuf, "%sへの分岐の%s%s",
+                svd.dungeons[tolev.dnum].dname, updown, stairs);
+    }
+#endif
     return outbuf;
 }
 
