@@ -219,7 +219,13 @@ l_obj_objects_to_table(lua_State *L)
     /* TODO: oc_bimanual, oc_bulky */
     nhl_add_table_entry_int(L, "tough", o->oc_tough);
     nhl_add_table_entry_int(L, "dir", o->oc_dir); /* TODO: convert to text */
+#if 0 /*JP*/
     nhl_add_table_entry_str(L, "material", materialnm[o->oc_material]);
+#else
+    /* luaの文字列はUTF8固定なので変換して渡す */
+    nhl_add_table_entry_str(L, "material",
+                            ictoutf8(materialnm[o->oc_material]));
+#endif
     /* TODO: oc_subtyp, oc_skill, oc_armcat */
     nhl_add_table_entry_int(L, "oprop", o->oc_oprop);
     nhl_add_table_entry_char(L, "class",

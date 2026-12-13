@@ -4054,6 +4054,7 @@ extern void setkcode(int);
 extern unsigned char *e2sj(unsigned char *);
 extern unsigned char *sj2e(unsigned char *);
 extern char *utf8toic(const char *);
+extern char *ictoutf8(const char *);
 extern char *str2ic(const char *);
 extern int charlen(unsigned int c);
 extern int displen(const char *s);
