@@ -1399,11 +1399,16 @@ plname_from_file(
             get_plname_from_file(nhfp, result, FALSE);
         }
         close_nhfile(nhfp);
+#if 1 /*JP*/
+        /* 展開に失敗すると平文のファイルがない。そのまま圧縮すると、
+           圧縮の失敗の後始末で元の圧縮ファイルが消えるので、
+           開けたときだけ圧縮し直す */
+        nh_compress(fqname(gs.SAVEF, SAVEPREFIX, 0));
+#endif
     }
-/*JP
+#if 0 /*JP*/
     nh_compress(gs.SAVEF);
-*/
-    nh_compress(fqname(gs.SAVEF, SAVEPREFIX, 0));
+#endif
     return result; /* file's plname[]+playmode value */
 }
 #endif /* defined(SELECTSAVED) */
@@ -1861,7 +1866,10 @@ docompress_file(const char *filename, boolean uncomp)
     gzFile compressedfile;
     FILE *uncompressedfile;
 #ifndef SFCTOOL
+/*JP
     char cfn[256];
+*/
+    char cfn[FQN_MAX_FILENAME + sizeof COMPRESS_EXTENSION];
 #else
     char *cfn;
 #endif
