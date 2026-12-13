@@ -1640,9 +1640,29 @@ restore_menu(
         end_menu(tmpwin, (char *) 0);
         if (select_menu(tmpwin, PICK_ONE, &chosen_game) > 0) {
             ch = chosen_game->item.a_int;
-            if (ch > 0)
+            if (ch > 0) {
+#if 0 /*JP*/
                 Strcpy(svp.plname, saved[ch - 1]);
-            else if (ch < 0)
+#else
+                /* saved[] entries are "name-role-race-gend-algn" (up to
+                   PL_NSIZ_PLUS bytes) but plname[] holds only PL_NSIZ; copy
+                   just the name, i.e. drop the last four '-' fields */
+                const char *sv = saved[ch - 1], *sfx = sv + strlen(sv);
+                size_t nlen;
+                int nd;
+
+                for (nd = 0; nd < 4 && sfx > sv;)
+                    if (*--sfx == '-')
+                        ++nd;
+                if (nd < 4) /* no role-race-gend-algn suffix: use it all */
+                    sfx = sv + strlen(sv);
+                nlen = (size_t) (sfx - sv);
+                if (nlen > PL_NSIZ - 1)
+                    nlen = PL_NSIZ - 1;
+                (void) memcpy(svp.plname, sv, nlen);
+                svp.plname[nlen] = '\0';
+#endif
+            } else if (ch < 0)
                 ++ch; /* -1 -> 0 (new game), -2 -> -1 (quit) */
             free((genericptr_t) chosen_game);
         } else {
