@@ -414,8 +414,9 @@ jbuffer(
     bufcnt = 0;
     return buflen;
 #else
-    static unsigned int buf[2];
-    unsigned int c1, c2;
+    /* buf[0] はたまっているバイト数、buf[1]～ がその中身 */
+    static unsigned int buf[3];
+    int len;
 #ifndef POSIX_ICONV
     unsigned char uc[2];
     unsigned char *p;
@@ -433,28 +434,34 @@ jbuffer(
         return 0;
     }
     else if(buf[0]){
-        c1 = buf[1];
-        c2 = c;
+        /* EUC-JP の補助漢字は 0x8f で始まる3バイト */
+        if(IC == EUC && buf[1] == 0x8f && buf[0] == 1){
+            buf[2] = c;
+            ++buf[0];
+            return 0;
+        }
+        len = buf[0] + 1;
+        f2buf[0] = buf[1];
+        if(len == 3){
+            f2buf[1] = buf[2];
+            f2buf[2] = c;
+        } else {
+            f2buf[1] = c;
+        }
+        f2buf[len] = '\0';
 
 #ifdef POSIX_ICONV
         if(IC == output_kcode)
         {
-            f2buf[0] = c1;
-            f2buf[1] = c2;
-            f2buf[2] = '\0';
             f2(f2buf);
         }
         else if (output_dsc) {
-            char buf_in[2], buf_out[16];
+            char buf_in[3], buf_out[16];
             char *src = buf_in, *dst=buf_out;
-            size_t src_len = 2, dst_len = sizeof(buf_out);
-            *buf_in = c1;
-            *(buf_in + 1) = c2;
+            size_t src_len = len, dst_len = sizeof(buf_out);
+            memcpy(buf_in, f2buf, len);
             if (iconv(output_dsc, &src,
                       &src_len, &dst, &dst_len) == (size_t)-1) {
-                f2buf[0] = c1;
-                f2buf[1] = c2;
-                f2buf[2] = '\0';
                 f2(f2buf);
             } else {
                 *dst = '\0';
@@ -464,13 +471,10 @@ jbuffer(
         }
 #else /*WIN32*/
         /* SJIS to SJIS only */
-        f2buf[0] = c1;
-        f2buf[1] = c2;
-        f2buf[2] = '\0';
         f2(f2buf);
 #endif
         buf[0] = 0;
-        return 2;
+        return len;
     }
     else if(c){
         f1(c);
