@@ -22,6 +22,12 @@
 #endif
 #endif  /* NHUUID */
 
+#if defined(XI18N)
+#include <X11/Xlocale.h>
+#elif defined(CURSES_GRAPHICS)
+#include <locale.h>
+#endif
+
 #if !defined(_BULL_SOURCE) && !defined(__sgi) && !defined(_M_UNIX)
 #if !defined(SUNOS4) && !(defined(ULTRIX) && defined(__GNUC__))
 #if defined(POSIX_TYPES) || defined(SVR4) || defined(HPUX)
@@ -65,6 +71,15 @@ main(int argc, char *argv[])
 
     early_init(argc, argv);
 
+#if 1 /*JP*//* iconvの初期化のために一度は呼び出す必要がある */
+    setkcode('U');
+#endif
+
+#if defined(XI18N) || defined(CURSES_GRAPHICS)
+    /* フォント設定のためにLC_ALL変数を固定する */
+    putenv("LC_ALL=ja_JP.eucJP");
+    setlocale(LC_ALL, "");
+#endif
 #if defined(__APPLE__)
     {
 /* special hack to change working directory to a resource fork when
@@ -256,16 +271,25 @@ main(int argc, char *argv[])
         /* if there are early trouble-messages issued, let's
          * not go overtop of them with a pline just yet */
         if (ge.early_raw_messages)
+/*JP
             raw_print("Restoring save file...");
+*/
+            raw_print("セーブファイルを復元中．．．");
         else
+/*JP
             pline("Restoring save file...");
+*/
+            pline("セーブファイルを復元中．．．");
         mark_synch(); /* flush output */
         if (dorecover(nhfp)) {
             resuming = TRUE; /* not starting new game */
             wd_message();
             if (discover || wizard) {
                 /* this seems like a candidate for paranoid_confirmation... */
+/*JP
                 if (y_n("Do you want to keep the save file?") == 'n') {
+*/
+                if (y_n("セーブファイルを残しておきますか？") == 'n') {
                     (void) delete_savefile();
                 } else {
                     (void) chmod(fq_save, FCMASK); /* back to readable */
@@ -384,7 +408,11 @@ process_options(int argc, char *argv[])
             break;
         case 'u':
             if (arg[2]) {
+#if 0 /*JP*/
                 (void) strncpy(svp.plname, arg + 2, sizeof svp.plname - 1);
+#else
+                (void) strncpy(svp.plname, str2ic(arg + 2), sizeof svp.plname - 1);
+#endif
                 gp.plnamelen = 0; /* plname[] might have -role-race attached */
             } else if (argc > 1) {
                 argc--;
@@ -657,20 +685,34 @@ wd_message(void)
     if (iflags.wiz_error_flag) {
         if (sysopt.wizards && sysopt.wizards[0]) {
             char *tmp = build_english_list(sysopt.wizards);
+#if 0 /*JP*/
             pline("Only user%s %s may access debug (wizard) mode.",
                   strchr(sysopt.wizards, ' ') ? "s" : "", tmp);
+#else
+            pline("「%s」のみがデバッグ(ウイザード)モードを使用できる．",
+                  tmp);
+#endif
             free(tmp);
         } else {
+/*JP
             You("cannot access debug (wizard) mode.");
+*/
+            You("デバッグ(ウイザード)モードを使えない．");
         }
         wizard = FALSE; /* (paranoia) */
         if (!iflags.explore_error_flag)
+/*JP
             pline("Entering explore/discovery mode instead.");
+*/
+            pline("かわりに発見モードへ移行する．");
     } else if (iflags.explore_error_flag) {
         You("cannot access explore mode."); /* same as enter_explore_mode */
         discover = iflags.deferred_X = FALSE; /* (more paranoia) */
     } else if (discover)
+/*JP
         You("are in non-scoring explore/discovery mode.");
+*/
+        You("スコアの載らない発見モードで起動した．");
 }
 
 /*

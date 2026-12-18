@@ -44,14 +44,14 @@ nhtiles.bmp: ../util/tile2bmp ../win/share/monsters.txt \
 				../win/share/other.txt
 	../util/tile2bmp $@
 
-NetHack.ad: ../win/X11/NetHack.ad
+JNetHack.ad: ../win/X11/JNetHack.ad
 # handle "#define foo bar" -lines
-	grep ^#define ../win/X11/NetHack.ad | \
+	grep ^#define ../win/X11/JNetHack.ad | \
 		sed -e 's/^#define/s/g' -e 's/  */ /g' \
-		    -e 's/$$/ g/g' > NetHack.ad.tmp
-	grep -v ^#define ../win/X11/NetHack.ad | \
-		sed -f NetHack.ad.tmp > NetHack.ad
-	-rm -f NetHack.ad.tmp
+		    -e 's/$$/ g/g' > JNetHack.ad.tmp
+	grep -v ^#define ../win/X11/JNetHack.ad | \
+		sed -f JNetHack.ad.tmp > JNetHack.ad
+	-rm -f JNetHack.ad.tmp
 
 pet_mark.xbm: ../win/X11/pet_mark.xbm
 	cp ../win/X11/pet_mark.xbm pet_mark.xbm

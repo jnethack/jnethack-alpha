@@ -182,21 +182,36 @@ getlock(void)
         unlock_file(HLOCK);
         if (iflags.window_inited) {
 #ifdef SELF_RECOVER
+#if 0 /*JP*/
             c = yn_function(
              "Old game in progress. Destroy [y], Recover [r], or Cancel [n]?",
                             "ynr", 'n', FALSE);
+#else
+            c = yn_function(
+             "古いゲームがプレイ中です．破棄 [y], 復元 [r], キャンセル [n]?",
+                            "ynr", 'n', FALSE);
+#endif
 #else
             /* this is a candidate for paranoid_confirmation */
             c = y_n(destroy_old_game_prompt);
 #endif
         } else {
 #ifdef SELF_RECOVER
+#if 0 /*JP*/
             (void) raw_printf(
         "\nThere is already a game in progress under your name.  Do what?\n");
             (void) raw_printf("\n  y - Destroy old game");
             (void) raw_printf("\n  r - Try to recover it");
             (void) raw_printf("\n  n - Cancel");
             (void) raw_printf("\n\n  => ");
+#else
+            (void) raw_printf(
+        "\nあなたの名前でプレイ中のゲームが残っています．どうする？\n");
+            (void) raw_printf("\n  y - 古いゲームを破棄");
+            (void) raw_printf("\n  r - 復元を試みる");
+            (void) raw_printf("\n  n - キャンセル");
+            (void) raw_printf("\n\n  => ");
+#endif
             (void) fflush(stdout);
             do {
                 c = getchar();

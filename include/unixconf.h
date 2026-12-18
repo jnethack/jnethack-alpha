@@ -64,6 +64,9 @@
                      * For example, platforms using the GNU libraries,
                      * Linux, Solaris 2.x
                      */
+#if 1 /*JP*/
+#define POSIX_ICONV /* use POSIX iconv functions */
+#endif
 
 /* #define RANDOM */ /* if neither random/srandom nor lrand48/srand48
                         is available from your system */

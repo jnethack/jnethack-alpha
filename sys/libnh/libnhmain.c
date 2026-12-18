@@ -154,7 +154,14 @@ nhmain(int argc, char *argv[])
             panictrace_setsignals(TRUE);
 #endif
 #endif
+#if 0 /*JP*/
             prscore(argc, argv);
+#else
+            setkcode('I');
+            initoptions();
+            prscore(argc, argv);
+            jputchar('\0'); /* reset */
+#endif
             /* FIXME: shouldn't this be using nh_terminate() to free
                up any memory allocated by initoptions() */
             exit(EXIT_SUCCESS);
