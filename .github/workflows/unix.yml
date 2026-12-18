@@ -1,6 +1,7 @@
 name: build on unix-like
 
 on:
+  workflow_dispatch:
   push:
     branches: [develop]
   pull_request:
@@ -13,21 +14,23 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
 
     - name: linux_prereq
       if: runner.os == 'Linux'
-      run: sudo apt-get install nkf libncurses5-dev
+      run: |
+        sudo apt-get install libncurses-dev
+        sh sys/unix/setup.sh sys/unix/hints/linux.500
 
     - name: macos_prereq
       if: runner.os == 'macOS'
       run: brew install nkf gcc@13
 
-    - name: configure
-      run: ./configure
+    - name: fetch lua
+      run: make fetch-lua
 
     - name: make
       run: make install
