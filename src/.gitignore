@@ -10,7 +10,7 @@ Sysatt
 SysV-AT
 Systos
 SysBe
-nethack
+jnethack
 *.o
 *.tag
 tiles.bmp
