@@ -159,11 +159,14 @@ endif      #USE_CURSESLIB
 # NetHack sources control
 NHCFLAGS+=-DDLB
 # JP
-# keep the internal code EUC-JP; clang only accepts UTF-8 for -fexec-charset
+# keep the internal code EUC-JP; clang only accepts UTF-8 for -fexec-charset,
+# so with clang compile through jpcc.sh, which converts the preprocessed source
 ifeq "$(CCISCLANG)" "1"
-$(error JNetHack needs gcc: clang cannot use -fexec-charset=EUC-JP-MS)
-endif
+JPCC := $(abspath $(firstword $(wildcard sys/unix/jpcc.sh ../sys/unix/jpcc.sh)))
+override CC := bash $(JPCC) $(CC)
+else
 NHCFLAGS+=-finput-charset=UTF-8 -fexec-charset=EUC-JP-MS
+endif
 NHCFLAGS+=-DHACKDIR=\"$(HACKDIR)\"
 NHCFLAGS+=-DDEFAULT_WINDOW_SYS=\"$(WANT_DEFAULT)\"
 NHCFLAGS+=-DSYSCF -DSYSCF_FILE=\"$(HACKDIR)/sysconf\" -DSECURE
