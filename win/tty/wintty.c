@@ -766,6 +766,25 @@ tty_askname(void)
                 c = '_';
 # endif /*JP*/
 #endif
+#if defined(POSIX_ICONV) /*JP*/
+            {
+                /* 端末の文字コードのままためると表示も削除も崩れるので、
+                   1文字ずつ内部コードにしてからためる */
+                char jbuf[8];
+                int i, n = jinputchar(c, jbuf);
+
+                if (n == 0)
+                    continue;
+                if (n < 0 || ct + n > (int) (sizeof ptmpname) - 1) {
+                    tty_nhbell();
+                    continue;
+                }
+                for (i = 0; i < n; i++) {
+                    (void) jputchar(jbuf[i]);
+                    ptmpname[ct++] = jbuf[i];
+                }
+            }
+#else
 #if 0 /*JP:T*/
             if (ct < (int) (sizeof svp.plname) - 1) {
 #else
@@ -800,6 +819,7 @@ tty_askname(void)
                 ttyDisplay->curx++;
 #endif
             }
+#endif /* POSIX_ICONV */
         }
 #if 0 /*JP*/
         svp.plname[ct] = 0;
@@ -812,7 +832,12 @@ tty_askname(void)
     /* move to next line to simulate echo of user's <return> */
     tty_curs(BASE_WINDOW, 1, wins[BASE_WINDOW]->cury + 1);
 #if 1 /*JP*/
+#if defined(POSIX_ICONV)
+    /* ptmpname は入力時に内部コードにしてある */
+    strscpy_japanese(svp.plname, ptmpname, sizeof svp.plname);
+#else
     strscpy_japanese(svp.plname, str2ic(ptmpname), sizeof svp.plname);
+#endif
  #endif
 
     /* since we let user pick an arbitrary name now, he/she can pick

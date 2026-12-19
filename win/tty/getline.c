@@ -210,10 +210,31 @@ hooked_tty_getlin(
             char *i = eos(bufp);
 
 #endif /* NEWAUTOCOMP */
+#if defined(POSIX_ICONV) /*JP*/
+            {
+                /* 端末の文字コードのままためると表示も削除も崩れるので、
+                   1文字ずつ内部コードにしてからためる */
+                char jbuf[8];
+                int n = jinputchar(c, jbuf);
+
+                if (n == 0)
+                    continue;
+                if (n < 0 || bufp - obufp + n > BUFSZ - 1
+                    || bufp - obufp + n > COLNO) {
+                    tty_nhbell();
+                    continue;
+                }
+                (void) memcpy(bufp, jbuf, n);
+                bufp[n] = 0;
+                putsyms(bufp);
+                bufp += n;
+            }
+#else
             *bufp = c;
             bufp[1] = 0;
             putsyms(bufp);
             bufp++;
+#endif
             if (hook && (*hook)(obufp)) {
                 putsyms(bufp);
 #ifndef NEWAUTOCOMP
@@ -253,7 +274,12 @@ hooked_tty_getlin(
     ttyDisplay->inread--;
     clear_nhwindow(WIN_MESSAGE); /* clean up after ourselves */
 #if 1 /*JP*/
+#if defined(POSIX_ICONV)
+    /* tmp は入力時に内部コードにしてある */
+    strscpy_japanese(bfp, tmp, BUFSZ);
+#else
     strscpy_japanese(bfp, str2ic(tmp), BUFSZ);
+#endif
 #endif
 
     if (suppress_history) {
