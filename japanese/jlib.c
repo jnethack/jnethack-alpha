@@ -344,6 +344,10 @@ charlen(unsigned int c)
     }
     return 1;
 #else
+    if (IC == EUC && c == 0x8f) {
+        /* EUC-JP の補助漢字 */
+        return 3;
+    }
     return is_kanji(c) + 1;
 #endif
 }
@@ -634,6 +638,19 @@ offset_in_kanji(const char *ss, int pos)
         } else {
             return c;
         }
+    } else if (IC == EUC) {
+        /* EUC-JP の補助漢字は 0x8f で始まる3バイトなので、文字ごとに進める */
+        int i = 0;
+        int l;
+
+        while (i < pos && s[i]) {
+            l = (s[i] == 0x8f) ? 3 : is_kanji(s[i]) ? 2 : 1;
+            if (i + l > pos) {
+                return pos - i;
+            }
+            i += l;
+        }
+        return 0;
     } else {
         return is_kanji2((char *)s, pos);
     }
