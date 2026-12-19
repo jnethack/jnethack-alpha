@@ -68,7 +68,7 @@ SYSOBJ = $(TARGETPFX)ioctl.o $(TARGETPFX)unixmain.o $(TARGETPFX)unixtty.o \
 #SYSOBJ = $(TARGETPFX)bemain.o $(TARGETPFX)unixtty.o $(TARGETPFX)ioctl.o
 
 JSRC = ../japanese/jconj.c ../japanese/jlib.c
-JOBJ = jconj.o jlib.o
+JOBJ = $(TARGETPFX)jconj.o $(TARGETPFX)jlib.o
 
 # NetHack 5.0 began introducing C99 code.
 #
@@ -862,13 +862,13 @@ updatedepend-setup:
 
 MAKEFILE_NAME=Makefile
 depend:	../sys/unix/depend.awk \
-			$(SYSCSRC) $(WINCSRC) $(SYSCXXSRC) $(WINCXXSRC) \
+			$(SYSCSRC) $(JSRC) $(WINCSRC) $(SYSCXXSRC) $(WINCXXSRC) \
 			$(CHAINSRC) $(GENCSRC) $(HACKCSRC)
 	$(MAKE) depend2
 
 depend2:	$(WINQTMOC)
 	$(AWK) -f ../sys/unix/depend.awk ../include/*.h ../win/*/*.h \
-		$(SYSCSRC) $(WINCSRC) $(SYSCXXSRC) $(WINCXXSRC) \
+		$(SYSCSRC) $(JSRC) $(WINCSRC) $(SYSCXXSRC) $(WINCXXSRC) \
 		$(CHAINSRC) $(GENCSRC) $(HACKCSRC) >makedep
 	@echo '/^# DO NOT DELETE THIS LINE OR CHANGE ANYTHING BEYOND IT/+2,$$d' >eddep
 	@echo '$$r makedep' >>eddep
@@ -916,6 +916,10 @@ $(HACK_H): $(CONFIG_H) ../include/align.h ../include/artilist.h \
 		../include/wintype.h ../include/you.h ../include/youprop.h
 	touch $(HACK_H)
 #
+$(TARGETPFX)jconj.o: ../japanese/jconj.c
+	$(TARGET_CC) $(TARGET_CFLAGS) -c -o $@ ../japanese/jconj.c
+$(TARGETPFX)jlib.o: ../japanese/jlib.c $(HACK_H) #../include/win32api.h
+	$(TARGET_CC) $(TARGET_CFLAGS) -c -o $@ ../japanese/jlib.c
 $(TARGETPFX)cppregex.o: ../sys/share/cppregex.cpp $(CONFIG_H)
 	$(TARGET_CXX) $(TARGET_CXXFLAGS) -c -o $@ ../sys/share/cppregex.cpp
 $(TARGETPFX)ioctl.o: ../sys/share/ioctl.c $(HACK_H) ../include/tcap.h
@@ -1313,10 +1317,6 @@ qt_xcmd.moc: $(QTn_H) ../win/Qt/qt_xcmd.h
 	$(MOCPATH) -o $@ ../win/Qt/qt_xcmd.h
 qt_yndlg.moc: $(QTn_H) ../win/Qt/qt_yndlg.h
 	$(MOCPATH) -o $@ ../win/Qt/qt_yndlg.h
-$(TARGETPFX)jconj.o: ../japanese/jconj.c  ../include/hack.h
-	$(TARGET_CC) $(TARGET_CFLAGS) -c -o $@ ../japanese/jconj.c
-$(TARGETPFX)jlib.o: ../japanese/jlib.c  ../include/hack.h
-	$(TARGET_CC) $(TARGET_CFLAGS) -c -o $@ ../japanese/jlib.c
 # DEPENDENCIES MUST END AT END OF FILE
 # IF YOU PUT STUFF HERE IT WILL GO AWAY
 # see make depend above
