@@ -7,6 +7,10 @@
 #include <ctype.h>
 #include <string.h>
 
+#if 1 /*JP*/
+#include "config.h" /* for ICUTF8 */
+#endif
+
 #define JCONJ_BUFSZ     1024
 #define JCONJ_MAX_VERB  800
 #define JCONJ_MAX_SFX   100
