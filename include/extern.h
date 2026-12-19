@@ -4058,6 +4058,7 @@ extern unsigned char *e2sj(unsigned char *);
 extern unsigned char *sj2e(unsigned char *);
 extern char *utf8toic(const char *);
 extern char *str2ic(const char *);
+extern int jinputchar(int, char *);
 extern int charlen(unsigned int c);
 extern int displen(const char *s);
 extern int jbuffer(unsigned int, void (*)(unsigned int), void (*)(unsigned char *));

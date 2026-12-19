@@ -295,6 +295,56 @@ utf8toic(const char *s)
 }
 
 /*
+ * 端末から読んだバイトを1文字分ためて内部コードに変換する
+ * 文字の途中なら0を、そろえば buf (5バイト以上) に入れた内部コードの
+ * バイト数を、内部コードに変換できない文字なら-1を返す
+ */
+int
+jinputchar(int c, char *buf)
+{
+    static char ibuf[8];
+    static int icnt = 0;
+    static int ilen;
+    const char *p;
+    int n;
+
+    c &= 0xff;
+    /* 変換の要らない入力や ASCII はそのまま */
+    if (IC == input_kcode || input_kcode != UTF8 || !(c & 0x80)) {
+        icnt = 0;
+        buf[0] = c;
+        return 1;
+    }
+
+    if (icnt == 0) {
+        ilen = (c >= 0xf0) ? 4 : (c >= 0xe0) ? 3 : (c >= 0xc0) ? 2 : 0;
+        if (ilen == 0) {
+            /* 文字の先頭でないバイト */
+            return -1;
+        }
+    } else if ((c & 0xc0) != 0x80) {
+        icnt = 0;
+        return -1;
+    }
+    ibuf[icnt++] = c;
+    if (icnt < ilen) {
+        return 0;
+    }
+    ibuf[icnt] = '\0';
+    icnt = 0;
+
+    p = str2ic(ibuf);
+    n = strlen(p);
+    if (!strcmp(p, ibuf) || n > 4) {
+        /* 変換できなかった */
+        return -1;
+    }
+    memcpy(buf, p, n);
+    buf[n] = '\0';
+    return n;
+}
+
+/*
 **      primitive function
 */
 
