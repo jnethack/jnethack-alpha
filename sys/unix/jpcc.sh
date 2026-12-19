@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
     -o*)
         out=${1#-o}
         ;;
-    *.c)
+    [!-]*.c)
         if [ -n "$src" ]; then
             exec $cc "${orig[@]}"
         fi
@@ -59,7 +59,11 @@ while [ $# -gt 0 ]; do
         deps=1
         pp+=("$1")
         ;;
-    -M|-MM|-MG|-MP|-I*|-D*|-U*|-MF*|-MT*|-MQ*)
+    -M|-MM)
+        # only dependencies are output, no object to compile
+        exec $cc "${orig[@]}"
+        ;;
+    -MG|-MP|-I*|-D*|-U*|-MF*|-MT*|-MQ*)
         case $1 in
         -MF?*) depfile=${1#-MF} ;;
         -MT?*|-MQ?*) deptarget=1; pp+=("$1") ;;
@@ -81,7 +85,7 @@ fi
 if [ -n "$deps" ]; then
     # name the dependency file and its target after the real object
     pp+=(-MF "${depfile:-${out%.o}.d}")
-    [ -n "$deptarget" ] || pp+=(-MT "$out")
+    [ -n "$deptarget" ] || pp+=(-MQ "$out")
 elif [ -n "$depfile" ]; then
     pp+=(-MF "$depfile")
 fi
