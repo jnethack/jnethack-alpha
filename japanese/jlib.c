@@ -294,6 +294,64 @@ utf8toic(const char *s)
   return ret;
 }
 
+/* 内部コードの文字列をUTF8に (luaに渡す文字列用。結果は次の呼び出しまで有効) */
+char *
+ictoutf8(const char *s)
+{
+    static char buf[2048];
+
+    if (!s)
+        return (char *)0;
+
+    if (IC == UTF8) {
+        strncpy(buf, s, sizeof(buf) - 1);
+        buf[sizeof(buf) - 1] = '\0';
+        return buf;
+    }
+#ifdef POSIX_ICONV
+    {
+        iconv_t d = iconv_open("UTF-8", ccode[IC]);
+        char *src = (char *)s;
+        char *dst = buf;
+        size_t src_len = strlen(s);
+        size_t dst_len = sizeof(buf) - 1;
+
+        if (d == (iconv_t)-1)
+            d = iconv_open("UTF-8", ccode_alt[IC]);
+        if (d == (iconv_t)-1) {
+            strncpy(buf, s, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+            return buf;
+        }
+        if (iconv(d, &src, &src_len, &dst, &dst_len) == (size_t)-1) {
+            iconv_close(d);
+            strncpy(buf, s, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+            return buf;
+        }
+        iconv_close(d);
+        *dst = '\0';
+        return buf;
+    }
+#elif defined(WIN32)
+    /* 内部コードがSJIS(CP932)の場合のみ */
+    {
+        wchar_t wbuf[2048];
+
+        if (MultiByteToWideChar(932, 0, s, -1, wbuf,
+                                sizeof wbuf / sizeof(wbuf[0])) == 0
+            || WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, buf, sizeof buf,
+                                   NULL, NULL) == 0) {
+            strncpy(buf, s, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+        }
+        return buf;
+    }
+#else
+#error need POSIX_ICONV or WIN32
+#endif
+}
+
 /*
 **      primitive function
 */
