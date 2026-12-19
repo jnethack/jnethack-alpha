@@ -93,6 +93,9 @@ hooked_tty_getlin(
     *bufp = '\0';
 #endif
 
+#if defined(POSIX_ICONV) /*JP*/
+    jinputreset();
+#endif
     for (;;) {
         (void) fflush(stdout);
         Strcat(strcat(strcpy(gt.toplines, query), " "), obufp);
@@ -102,6 +105,12 @@ hooked_tty_getlin(
 #if 1 /*JP*/
         uc = (unsigned char)c;
         uc &= 0377;
+#if defined(POSIX_ICONV)
+        /* 削除や取り消し、確定などの操作は ASCII なので、
+           ためている途中の文字はここで捨てる */
+        if (!(uc & 0x80))
+            jinputreset();
+#endif
 #endif
         if (c == '\033' || c == EOF) {
             if (c == EOF)
@@ -161,6 +170,18 @@ hooked_tty_getlin(
             addtopl(obufp);
         }
         if (c == erase_char || c == '\b') {
+#if defined(POSIX_ICONV) && !defined(NEWAUTOCOMP) /*JP*/
+            /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
+            if (bufp != obufp) {
+                int w, n = jlastchar(obufp, (int) (bufp - obufp), &w);
+
+                bufp -= n;
+                *bufp = 0;
+                while (w-- > 0)
+                    putsyms("\b \b");
+            } else
+                tty_nhbell();
+#else
 #if 1 /*JP*/
         moreback:
 #endif
@@ -193,6 +214,7 @@ hooked_tty_getlin(
                 }
             }
 #endif
+#endif /* POSIX_ICONV && !NEWAUTOCOMP */
         } else if (c == '\n' || c == '\r') {
 #ifndef NEWAUTOCOMP
             *bufp = 0;
@@ -256,10 +278,21 @@ hooked_tty_getlin(
         } else if (c == kill_char || c == '\177') { /* Robert Viduya */
             /* this test last - @ might be the kill_char */
 #ifndef NEWAUTOCOMP
+#if defined(POSIX_ICONV) /*JP*/
+            while (bufp != obufp) {
+                int w, n = jlastchar(obufp, (int) (bufp - obufp), &w);
+
+                bufp -= n;
+                while (w-- > 0)
+                    putsyms("\b \b");
+            }
+            *bufp = 0;
+#else
             while (bufp != obufp) {
                 bufp--;
                 putsyms("\b \b");
             }
+#endif
 #else  /* NEWAUTOCOMP */
             for (; *bufp; ++bufp)
                 putsyms(" ");

@@ -707,9 +707,18 @@ tty_askname(void)
         tty_curs(BASE_WINDOW, (int) (sizeof who_are_you),
                  wins[BASE_WINDOW]->cury - 1);
         ct = 0;
+#if defined(POSIX_ICONV) /*JP*/
+        jinputreset();
+#endif
         while ((c = tty_nhgetch()) != '\n') {
             if (c == EOF)
                 c = '\033';
+#if defined(POSIX_ICONV) /*JP*/
+            /* 削除や取り消しなどの操作は ASCII なので、
+               ためている途中の文字はここで捨てる */
+            if (!(c & 0x80))
+                jinputreset();
+#endif
             if (c == '\r')
                 break;
             if (c == '\033') {
@@ -722,6 +731,20 @@ tty_askname(void)
 #endif
             /* some people get confused when their erase char is not ^H */
             if (c == '\b' || c == '\177') {
+#if defined(POSIX_ICONV) /*JP*/
+                /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
+                if (ct) {
+                    int w, n = jlastchar(ptmpname, ct, &w);
+
+                    ct -= n;
+                    while (w-- > 0) {
+                        (void) putchar('\b');
+                        (void) putchar(' ');
+                        (void) putchar('\b');
+                    }
+                }
+                continue;
+#else
 #if 1 /*JP*/
             moreback:
 #endif
@@ -749,6 +772,7 @@ tty_askname(void)
                   goto moreback;
 #endif
                 continue;
+#endif /* POSIX_ICONV */
             }
 #if defined(UNIX) || defined(VMS)
 # if 0 /*JP*/
@@ -825,7 +849,10 @@ tty_askname(void)
         svp.plname[ct] = 0;
 #else
         ptmpname[ct] = 0;
+#if !defined(POSIX_ICONV)
+        /* POSIX_ICONV では1文字ずつ受け付けているので切り詰めは要らない */
         truncate_japanese(ptmpname, strlen(ptmpname));
+#endif
 #endif
     } while (ct == 0);
 

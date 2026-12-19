@@ -299,49 +299,101 @@ utf8toic(const char *s)
  * 文字の途中なら0を、そろえば buf (5バイト以上) に入れた内部コードの
  * バイト数を、内部コードに変換できない文字なら-1を返す
  */
+static char jinput_buf[8];
+static int jinput_cnt = 0;
+static int jinput_len;
+
+/*
+ * jinputchar() がためている途中の文字を捨てる
+ * 入力の開始、削除、取り消し、確定のときに呼ぶ
+ */
+void
+jinputreset(void)
+{
+    jinput_cnt = 0;
+}
+
 int
 jinputchar(int c, char *buf)
 {
-    static char ibuf[8];
-    static int icnt = 0;
-    static int ilen;
     const char *p;
     int n;
 
     c &= 0xff;
     /* 変換の要らない入力や ASCII はそのまま */
     if (IC == input_kcode || input_kcode != UTF8 || !(c & 0x80)) {
-        icnt = 0;
+        jinput_cnt = 0;
         buf[0] = c;
         return 1;
     }
 
-    if (icnt == 0) {
-        ilen = (c >= 0xf0) ? 4 : (c >= 0xe0) ? 3 : (c >= 0xc0) ? 2 : 0;
-        if (ilen == 0) {
+    if (jinput_cnt > 0 && (c & 0xc0) != 0x80) {
+        /* 文字の途中で次の文字が始まった: ためていた分は捨てる */
+        jinput_cnt = 0;
+    }
+    if (jinput_cnt == 0) {
+        jinput_len = (c >= 0xf0) ? 4 : (c >= 0xe0) ? 3 : (c >= 0xc0) ? 2 : 0;
+        if (jinput_len == 0) {
             /* 文字の先頭でないバイト */
             return -1;
         }
-    } else if ((c & 0xc0) != 0x80) {
-        icnt = 0;
-        return -1;
     }
-    ibuf[icnt++] = c;
-    if (icnt < ilen) {
+    jinput_buf[jinput_cnt++] = c;
+    if (jinput_cnt < jinput_len) {
         return 0;
     }
-    ibuf[icnt] = '\0';
-    icnt = 0;
+    jinput_buf[jinput_cnt] = '\0';
+    jinput_cnt = 0;
 
-    p = str2ic(ibuf);
+    p = str2ic(jinput_buf);
     n = strlen(p);
-    if (!strcmp(p, ibuf) || n > 4) {
+    if (!strcmp(p, jinput_buf) || n > 4) {
         /* 変換できなかった */
         return -1;
     }
     memcpy(buf, p, n);
     buf[n] = '\0';
     return n;
+}
+
+/*
+ * 内部コードの文字列 s の先頭 len バイトのうち、最後の1文字のバイト数を返す
+ * wp が NULL でなければ、その文字の表示幅を入れる
+ */
+int
+jlastchar(const char *s, int len, int *wp)
+{
+    const unsigned char *p = (const unsigned char *) s;
+    int i = 0, l = 0, w = 0;
+
+    while (i < len) {
+        unsigned int c = p[i];
+
+        if (IC == EUC && c == 0x8e) {
+            /* 半角カナ */
+            l = 2;
+            w = 1;
+        } else if (IC == EUC && c == 0x8f) {
+            /* 補助漢字 */
+            l = 3;
+            w = 2;
+        } else if (IC == UTF8 && c >= 0x80) {
+            l = charlen(c);
+            w = 2;
+        } else if (is_kanji(c)) {
+            l = 2;
+            w = 2;
+        } else {
+            l = 1;
+            w = 1;
+        }
+        if (i + l > len)
+            l = len - i;
+        i += l;
+    }
+    if (wp)
+        *wp = w;
+    return l;
 }
 
 /*
