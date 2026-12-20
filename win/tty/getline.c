@@ -93,6 +93,9 @@ hooked_tty_getlin(
     *bufp = '\0';
 #endif
 
+#if defined(POSIX_ICONV) /*JP*/
+    jinputreset();
+#endif
     for (;;) {
         (void) fflush(stdout);
         Strcat(strcat(strcpy(gt.toplines, query), " "), obufp);
@@ -102,6 +105,12 @@ hooked_tty_getlin(
 #if 1 /*JP*/
         uc = (unsigned char)c;
         uc &= 0377;
+#if defined(POSIX_ICONV)
+        /* 削除や取り消し、確定などの操作は ASCII なので、
+           ためている途中の文字はここで捨てる */
+        if (!(uc & 0x80))
+            jinputreset();
+#endif
 #endif
         if (c == '\033' || c == EOF) {
             if (c == EOF)
@@ -161,6 +170,33 @@ hooked_tty_getlin(
             addtopl(obufp);
         }
         if (c == erase_char || c == '\b') {
+#if defined(POSIX_ICONV) /*JP*/
+            /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
+            if (bufp != obufp) {
+                int w, n = jlastchar(obufp, (int) (bufp - obufp), &w);
+#ifdef NEWAUTOCOMP
+                int k, cols;
+#endif
+
+                bufp -= n;
+#ifndef NEWAUTOCOMP
+                *bufp = 0;
+                while (w-- > 0)
+                    putsyms("\b \b");
+#else
+                /* 消した文字とその後ろの補完の候補を空白で消して戻る */
+                cols = w + displen(bufp + n);
+                for (k = 0; k < w; k++)
+                    putsyms("\b");
+                for (k = 0; k < cols; k++)
+                    putsyms(" ");
+                for (k = 0; k < cols; k++)
+                    putsyms("\b");
+                *bufp = 0;
+#endif
+            } else
+                tty_nhbell();
+#else
 #if 1 /*JP*/
         moreback:
 #endif
@@ -193,6 +229,7 @@ hooked_tty_getlin(
                 }
             }
 #endif
+#endif /* POSIX_ICONV */
         } else if (c == '\n' || c == '\r') {
 #ifndef NEWAUTOCOMP
             *bufp = 0;
@@ -210,10 +247,31 @@ hooked_tty_getlin(
             char *i = eos(bufp);
 
 #endif /* NEWAUTOCOMP */
+#if defined(POSIX_ICONV) /*JP*/
+            {
+                /* 端末の文字コードのままためると表示も削除も崩れるので、
+                   1文字ずつ内部コードにしてからためる */
+                char jbuf[8];
+                int n = jinputchar(c, jbuf);
+
+                if (n == 0)
+                    continue;
+                if (n < 0 || bufp - obufp + n > BUFSZ - 1
+                    || bufp - obufp + n > COLNO) {
+                    tty_nhbell();
+                    continue;
+                }
+                (void) memcpy(bufp, jbuf, n);
+                bufp[n] = 0;
+                putsyms(bufp);
+                bufp += n;
+            }
+#else
             *bufp = c;
             bufp[1] = 0;
             putsyms(bufp);
             bufp++;
+#endif
             if (hook && (*hook)(obufp)) {
                 putsyms(bufp);
 #ifndef NEWAUTOCOMP
@@ -235,16 +293,45 @@ hooked_tty_getlin(
         } else if (c == kill_char || c == '\177') { /* Robert Viduya */
             /* this test last - @ might be the kill_char */
 #ifndef NEWAUTOCOMP
+#if defined(POSIX_ICONV) /*JP*/
+            while (bufp != obufp) {
+                int w, n = jlastchar(obufp, (int) (bufp - obufp), &w);
+
+                bufp -= n;
+                while (w-- > 0)
+                    putsyms("\b \b");
+            }
+            *bufp = 0;
+#else
             while (bufp != obufp) {
                 bufp--;
                 putsyms("\b \b");
             }
+#endif
 #else  /* NEWAUTOCOMP */
+#if defined(POSIX_ICONV) /*JP*/
+            {
+                /* 補完の候補を空白で消してから、全体の表示幅だけ戻る */
+                int w, n, k, cols = displen(bufp);
+
+                for (k = 0; k < cols; k++)
+                    putsyms(" ");
+                while (bufp != obufp) {
+                    n = jlastchar(obufp, (int) (bufp - obufp), &w);
+                    bufp -= n;
+                    cols += w;
+                }
+                for (k = 0; k < cols; k++)
+                    putsyms("\b \b");
+            }
+            *bufp = 0;
+#else
             for (; *bufp; ++bufp)
                 putsyms(" ");
             for (; bufp != obufp; --bufp)
                 putsyms("\b \b");
             *bufp = 0;
+#endif
 #endif /* NEWAUTOCOMP */
         } else
             tty_nhbell();
@@ -253,7 +340,12 @@ hooked_tty_getlin(
     ttyDisplay->inread--;
     clear_nhwindow(WIN_MESSAGE); /* clean up after ourselves */
 #if 1 /*JP*/
+#if defined(POSIX_ICONV)
+    /* tmp は入力時に内部コードにしてある */
+    strscpy_japanese(bfp, tmp, BUFSZ);
+#else
     strscpy_japanese(bfp, str2ic(tmp), BUFSZ);
+#endif
 #endif
 
     if (suppress_history) {

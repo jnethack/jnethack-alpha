@@ -707,9 +707,18 @@ tty_askname(void)
         tty_curs(BASE_WINDOW, (int) (sizeof who_are_you),
                  wins[BASE_WINDOW]->cury - 1);
         ct = 0;
+#if defined(POSIX_ICONV) /*JP*/
+        jinputreset();
+#endif
         while ((c = tty_nhgetch()) != '\n') {
             if (c == EOF)
                 c = '\033';
+#if defined(POSIX_ICONV) /*JP*/
+            /* 削除や取り消しなどの操作は ASCII なので、
+               ためている途中の文字はここで捨てる */
+            if (!(c & 0x80))
+                jinputreset();
+#endif
             if (c == '\r')
                 break;
             if (c == '\033') {
@@ -722,6 +731,20 @@ tty_askname(void)
 #endif
             /* some people get confused when their erase char is not ^H */
             if (c == '\b' || c == '\177') {
+#if defined(POSIX_ICONV) /*JP*/
+                /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
+                if (ct) {
+                    int w, n = jlastchar(ptmpname, ct, &w);
+
+                    ct -= n;
+                    while (w-- > 0) {
+                        (void) putchar('\b');
+                        (void) putchar(' ');
+                        (void) putchar('\b');
+                    }
+                }
+                continue;
+#else
 #if 1 /*JP*/
             moreback:
 #endif
@@ -749,6 +772,7 @@ tty_askname(void)
                   goto moreback;
 #endif
                 continue;
+#endif /* POSIX_ICONV */
             }
 #if defined(UNIX) || defined(VMS)
 # if 0 /*JP*/
@@ -766,6 +790,25 @@ tty_askname(void)
                 c = '_';
 # endif /*JP*/
 #endif
+#if defined(POSIX_ICONV) /*JP*/
+            {
+                /* 端末の文字コードのままためると表示も削除も崩れるので、
+                   1文字ずつ内部コードにしてからためる */
+                char jbuf[8];
+                int i, n = jinputchar(c, jbuf);
+
+                if (n == 0)
+                    continue;
+                if (n < 0 || ct + n > (int) (sizeof ptmpname) - 1) {
+                    tty_nhbell();
+                    continue;
+                }
+                for (i = 0; i < n; i++) {
+                    (void) jputchar(jbuf[i]);
+                    ptmpname[ct++] = jbuf[i];
+                }
+            }
+#else
 #if 0 /*JP:T*/
             if (ct < (int) (sizeof svp.plname) - 1) {
 #else
@@ -800,19 +843,28 @@ tty_askname(void)
                 ttyDisplay->curx++;
 #endif
             }
+#endif /* POSIX_ICONV */
         }
 #if 0 /*JP*/
         svp.plname[ct] = 0;
 #else
         ptmpname[ct] = 0;
+#if !defined(POSIX_ICONV)
+        /* POSIX_ICONV では1文字ずつ受け付けているので切り詰めは要らない */
         truncate_japanese(ptmpname, strlen(ptmpname));
+#endif
 #endif
     } while (ct == 0);
 
     /* move to next line to simulate echo of user's <return> */
     tty_curs(BASE_WINDOW, 1, wins[BASE_WINDOW]->cury + 1);
 #if 1 /*JP*/
+#if defined(POSIX_ICONV)
+    /* ptmpname は入力時に内部コードにしてある */
+    strscpy_japanese(svp.plname, ptmpname, sizeof svp.plname);
+#else
     strscpy_japanese(svp.plname, str2ic(ptmpname), sizeof svp.plname);
+#endif
  #endif
 
     /* since we let user pick an arbitrary name now, he/she can pick
