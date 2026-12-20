@@ -793,7 +793,7 @@ xx|.....|xx
             local itm = obj.new(escape_items[math.random(#escape_items)]);
             local itmcls = itm:class()
             local box
-            if itmcls[ "material" ] == "ガラス" then
+            if itmcls[ "material" ] == nh.utf8toic("ガラス") then
                   -- explicitly force chest to be unlocked
                   box = des.object({ id = "宝箱", coord = chest_spots[1],
                                     olocked = "no" });
