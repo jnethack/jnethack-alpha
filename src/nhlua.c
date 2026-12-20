@@ -65,6 +65,9 @@ staticfn int nhl_makesingular(lua_State *);
 staticfn int nhl_s_suffix(lua_State *);
 staticfn int nhl_ing_suffix(lua_State *);
 staticfn int nhl_an(lua_State *);
+#if 1 /*JP*/
+staticfn int nhl_utf8toic(lua_State *);
+#endif
 staticfn int nhl_rn2(lua_State *);
 staticfn int nhl_random(lua_State *);
 staticfn int nhl_level_difficulty(lua_State *);
@@ -923,6 +926,22 @@ nhl_an(lua_State *L)
 
     return 1;
 }
+
+#if 1 /*JP*/
+/* utf8toic("foo") */
+staticfn int
+nhl_utf8toic(lua_State *L)
+{
+    int argc = lua_gettop(L);
+
+    if (argc == 1)
+        lua_pushstring(L, utf8toic(luaL_checkstring(L, 1)));
+    else
+        nhl_error(L, "Wrong args");
+
+    return 1;
+}
+#endif
 
 /* rn2(10) */
 staticfn int
@@ -1884,6 +1903,9 @@ static const struct luaL_Reg nhl_functions[] = {
     { "s_suffix", nhl_s_suffix },
     { "ing_suffix", nhl_ing_suffix },
     { "an", nhl_an },
+#if 1 /*JP*/
+    { "utf8toic", nhl_utf8toic },
+#endif
     { "rn2", nhl_rn2 },
     { "random", nhl_random },
     { "level_difficulty", nhl_level_difficulty },
