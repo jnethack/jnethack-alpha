@@ -170,15 +170,30 @@ hooked_tty_getlin(
             addtopl(obufp);
         }
         if (c == erase_char || c == '\b') {
-#if defined(POSIX_ICONV) && !defined(NEWAUTOCOMP) /*JP*/
+#if defined(POSIX_ICONV) /*JP*/
             /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
             if (bufp != obufp) {
                 int w, n = jlastchar(obufp, (int) (bufp - obufp), &w);
+#ifdef NEWAUTOCOMP
+                int k, cols;
+#endif
 
                 bufp -= n;
+#ifndef NEWAUTOCOMP
                 *bufp = 0;
                 while (w-- > 0)
                     putsyms("\b \b");
+#else
+                /* 消した文字とその後ろの補完の候補を空白で消して戻る */
+                cols = w + displen(bufp + n);
+                for (k = 0; k < w; k++)
+                    putsyms("\b");
+                for (k = 0; k < cols; k++)
+                    putsyms(" ");
+                for (k = 0; k < cols; k++)
+                    putsyms("\b");
+                *bufp = 0;
+#endif
             } else
                 tty_nhbell();
 #else
@@ -214,7 +229,7 @@ hooked_tty_getlin(
                 }
             }
 #endif
-#endif /* POSIX_ICONV && !NEWAUTOCOMP */
+#endif /* POSIX_ICONV */
         } else if (c == '\n' || c == '\r') {
 #ifndef NEWAUTOCOMP
             *bufp = 0;
@@ -294,11 +309,29 @@ hooked_tty_getlin(
             }
 #endif
 #else  /* NEWAUTOCOMP */
+#if defined(POSIX_ICONV) /*JP*/
+            {
+                /* 補完の候補を空白で消してから、全体の表示幅だけ戻る */
+                int w, n, k, cols = displen(bufp);
+
+                for (k = 0; k < cols; k++)
+                    putsyms(" ");
+                while (bufp != obufp) {
+                    n = jlastchar(obufp, (int) (bufp - obufp), &w);
+                    bufp -= n;
+                    cols += w;
+                }
+                for (k = 0; k < cols; k++)
+                    putsyms("\b \b");
+            }
+            *bufp = 0;
+#else
             for (; *bufp; ++bufp)
                 putsyms(" ");
             for (; bufp != obufp; --bufp)
                 putsyms("\b \b");
             *bufp = 0;
+#endif
 #endif /* NEWAUTOCOMP */
         } else
             tty_nhbell();
