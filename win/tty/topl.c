@@ -16,6 +16,10 @@ static void removetopl(int);
 static void msghistory_snapshot(boolean);
 static void free_msghistory_snapshot(boolean);
 
+#if 1 /*JP*/
+static int putsyms_raw = 0;
+#endif
+
 int
 tty_doprev_message(void)
 {
@@ -393,7 +397,11 @@ topl_putsym(char c)
 #if 1 /*JP*/
         cw->curx = ttyDisplay->curx;
         if(cw->curx == 0) cl_end();
-        (void) jputchar((unsigned char)uc);
+        if (putsyms_raw) {
+            (void) cputchar((unsigned char)uc);
+        } else {
+            (void) jputchar((unsigned char)uc);
+        }
         cw->curx++;
 #endif
         ttyDisplay->curx++;
@@ -414,6 +422,22 @@ putsyms(const char *str)
     while (*str)
         topl_putsym(*str++);
 }
+
+#if 1 /*JP*/
+/*
+ * 文字コード変換しないputsyms()
+ * 入力のエコーバックに必要
+ */
+void
+raw_putsyms(const char *str)
+{
+    putsyms_raw = 1;
+    /* この瞬間にSIGINTすると文字化けするが、パッチ量を優先する */
+    while (*str)
+        topl_putsym(*str++);
+    putsyms_raw = 0;
+}
+#endif
 
 static void
 removetopl(int n)
