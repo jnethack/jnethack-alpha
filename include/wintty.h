@@ -104,6 +104,9 @@ struct DisplayDesc {
     char dismiss_more;  /* extra character accepted at --More-- */
     int topl_utf8;      /* non-zero if utf8 in str */
     int mixed;          /* we are processing mixed output */
+#if 1 /*JP*/
+    int ingetlin;       /* non-zero if in hooked_tty_getlin() */
+#endif
 };
 
 #endif /* WINDOW_STRUCTS */

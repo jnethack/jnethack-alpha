@@ -93,12 +93,20 @@ hooked_tty_getlin(
     *bufp = '\0';
 #endif
 
+#if 1 /*JP*/
+    ttyDisplay->ingetlin++;
+    term_curs_set(1);
+#endif
     for (;;) {
         (void) fflush(stdout);
         Strcat(strcat(strcpy(gt.toplines, query), " "), obufp);
+#if 0 /*JP*/
         term_curs_set(1);
         c = pgetchar();
         term_curs_set(0);
+#else
+        c = pgetchar();
+#endif
 #if 1 /*JP*/
         uc = (unsigned char)c;
         uc &= 0377;
@@ -126,6 +134,12 @@ hooked_tty_getlin(
         }
         if (c == C('p')) { /* ctrl-P, doesn't honor rebinding #prevmsg cmd */
             int sav = ttyDisplay->inread;
+#if 1 /*JP*/
+            int sav_getlin = ttyDisplay->ingetlin;
+
+            ttyDisplay->ingetlin = 0;
+            term_curs_set(0);
+#endif
 
             ttyDisplay->inread = 0;
             if (iflags.prevmsg_window == 's'
@@ -136,6 +150,10 @@ hooked_tty_getlin(
                     (void) tty_doprev_message(); /* need two initially */
                 (void) tty_doprev_message();
                 ttyDisplay->inread = sav;
+#if 1 /*JP*/
+                ttyDisplay->ingetlin = sav_getlin;
+                term_curs_set(1);
+#endif
                 doprev = TRUE;
                 continue;
             } else {
@@ -150,6 +168,10 @@ hooked_tty_getlin(
                 addtopl(" ");
                 *bufp = 0;
                 addtopl(obufp);
+#if 1 /*JP*/
+                ttyDisplay->ingetlin = sav_getlin;
+                term_curs_set(1);
+#endif
             }
         } else if (doprev) {
             tty_clear_nhwindow(WIN_MESSAGE);
@@ -257,6 +279,10 @@ hooked_tty_getlin(
         } else
             tty_nhbell();
     }
+#if 1 /*JP*/
+    ttyDisplay->ingetlin--;
+    term_curs_set(ttyDisplay->ingetlin > 0 ? 1 : 0);
+#endif
     ttyDisplay->toplin = TOPLINE_NON_EMPTY;
     ttyDisplay->inread--;
     clear_nhwindow(WIN_MESSAGE); /* clean up after ourselves */

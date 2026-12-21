@@ -551,6 +551,9 @@ tty_init_nhwindows(int *argcp UNUSED, char **argv UNUSED)
     ttyDisplay->attrs = 0;
     ttyDisplay->topl_utf8 = 0;
     ttyDisplay->mixed = 0;
+#if 1 /*JP*/
+    ttyDisplay->ingetlin = 0;
+#endif
 
     /* set up the default windows */
     BASE_WINDOW = tty_create_nhwindow(NHW_BASE);
@@ -4218,7 +4221,12 @@ tty_nhgetch(void)
 
     HUPSKIP_RESULT('\033');
     print_vt_code1(AVTC_INLINE_SYNC);
+#if 0 /*JP*/
     term_curs_set(1);
+#else
+    if (!ttyDisplay || !ttyDisplay->ingetlin)
+        term_curs_set(1);
+#endif
     (void) fflush(stdout);
     /* Note: if raw_print() and wait_synch() get called to report terminal
      * initialization problems, then wins[] and ttyDisplay might not be
@@ -4252,7 +4260,12 @@ tty_nhgetch(void)
         }
 #endif
     }
+#if 0 /*JP*/
     term_curs_set(0);
+#else
+    if (!ttyDisplay || !ttyDisplay->ingetlin)
+        term_curs_set(0);
+#endif
     if (!i)
         i = '\033'; /* map NUL to ESC since nethack doesn't expect NUL */
     else if (i == EOF) {
