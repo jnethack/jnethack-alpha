@@ -748,7 +748,7 @@ tty_askname(void)
 #endif
                 }
 #if 1 /*JP*/
-                if(offset_in_kanji(ptmpname, ct))
+                if(offset_in_kanji_ocode(ptmpname, ct))
                   goto moreback;
 #endif
                 continue;

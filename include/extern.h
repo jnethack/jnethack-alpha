@@ -4069,6 +4069,7 @@ extern void jputs(const char *);
 extern int is_kanji2(const char *,int);
 extern int is_kanji1(const char *,int);
 extern int offset_in_kanji(const char *, int);
+extern int offset_in_kanji_ocode(const char *, int);
 extern void truncate_japanese(char *, int);
 extern void strscpy_japanese(char *, const char *, size_t);
 extern int isspace_8(int);

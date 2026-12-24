@@ -589,10 +589,10 @@ is_kanji1(const char *s,int pos)
 }
 
 /*
- * 漢字の先頭位置まで何バイト戻る必要があるかを計算する
+ * offset_in_kanji()類の本体
  */
-int
-offset_in_kanji(const char *ss, int pos)
+static int
+offset_in_kanji_core(const char *ss, int pos, int code)
 {
     const unsigned char *s = (const unsigned char *)ss;
     static int mask[7] = {
@@ -604,7 +604,7 @@ offset_in_kanji(const char *ss, int pos)
         0xfc,
         0xfe,
     };
-    if (IC == UTF8) {
+    if (code == UTF8) {
         int c = 1;
         int i;
 
@@ -631,8 +631,28 @@ offset_in_kanji(const char *ss, int pos)
             return c;
         }
     } else {
+        /* ここに来るときには常に code == IC */
         return is_kanji2((char *)s, pos);
     }
+}
+
+/*
+ * 漢字の先頭位置まで何バイト戻る必要があるかを計算する
+ */
+int
+offset_in_kanji(const char *ss, int pos)
+{
+    return offset_in_kanji_core(ss, pos, IC);
+}
+
+/*
+ * 漢字の先頭位置まで何バイト戻る必要があるかを計算する
+ * (出力コード版)
+ */
+int
+offset_in_kanji_ocode(const char *ss, int pos)
+{
+    return offset_in_kanji_core(ss, pos, output_kcode);
 }
 
 /*
