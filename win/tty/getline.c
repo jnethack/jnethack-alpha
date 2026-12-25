@@ -207,7 +207,7 @@ hooked_tty_getlin(
 #if 1 /*JP*/
             {
                 int n;
-                n = offset_in_kanji(tmp, bufp - tmp);
+                n = offset_in_kanji_ocode(tmp, bufp - tmp);
                 if (n > 0) {
                     /* 後で1バイト引かれるのでその分はここでは引かない */
                     bufp = bufp - (n - 1);
