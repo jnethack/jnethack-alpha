@@ -748,8 +748,15 @@ tty_askname(void)
 #endif
                 }
 #if 1 /*JP*/
-                if(offset_in_kanji(ptmpname, ct))
-                  goto moreback;
+                {
+                    int n;
+                    n = offset_in_kanji_ocode(ptmpname, ct);
+                    if (n > 0) {
+                        /* 後で1バイト引かれるのでその分はここでは引かない */
+                        ct = ct - (n - 1);
+                        goto moreback;
+                    }
+                }
 #endif
                 continue;
             }
