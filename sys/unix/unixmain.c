@@ -411,13 +411,18 @@ process_options(int argc, char *argv[])
 #if 0 /*JP*/
                 (void) strncpy(svp.plname, arg + 2, sizeof svp.plname - 1);
 #else
-                (void) strncpy(svp.plname, str2ic(arg + 2), sizeof svp.plname - 1);
+                /* 文字の途中で切らないように strscpy_japanese() を使う */
+                strscpy_japanese(svp.plname, str2ic(arg + 2), sizeof svp.plname);
 #endif
                 gp.plnamelen = 0; /* plname[] might have -role-race attached */
             } else if (argc > 1) {
                 argc--;
                 argv++;
+#if 0 /*JP*/
                 (void) strncpy(svp.plname, argv[0], sizeof svp.plname - 1);
+#else
+                strscpy_japanese(svp.plname, str2ic(argv[0]), sizeof svp.plname);
+#endif
                 gp.plnamelen = 0;
             } else {
                 config_error_add("Character name expected after -u");
