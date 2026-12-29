@@ -1,4 +1,4 @@
-/* NetHack 5.0	stairs.h	$NHDT-Date: 1685863327 2023/06/04 07:22:07 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.47 $ */
+/* $NHDT-Header: NetHack 5.0 stairs.h 2026/06/20_22:26:43 NetHack-5.0:1.3 $ */
 /* Copyright (c) 2024 by Pasi Kallinen */
 /* NetHack may be freely redistributed.  See license for details. */
 

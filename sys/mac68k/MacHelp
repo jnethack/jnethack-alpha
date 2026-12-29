@@ -1,0 +1,104 @@
+            Macintosh-specific help for NetHack 5.0
+
+This covers what is specific to the classic Mac OS port.  For
+installation, requirements and crash recovery see the "Read Me"
+file; for the game itself see the Guidebook and the other entries
+of the Help menu.
+
+
+=== Starting a game
+    The "Who are you?" dialog asks for your name and lets you pick
+    role, race, gender and alignment from popup menus (or leave them
+    random).  Its Mode popup selects the play mode:
+        Normal  - the regular game.
+        Explore - you may choose to survive death and start with a
+                  wand of wishing; an extra menu shows your
+                  attributes.  Explore-mode games are not entered in
+                  the record.
+        Debug   - the developers' wizard mode.  An extra menu offers
+                  the wizard-mode commands.
+    A regular game can be switched to Explore mode later with
+    Game > Play Mode > Explore.  This cannot be undone.
+
+    To resume a saved game, enter the same name you played under.
+
+
+=== The map and other windows
+    The map lives in its own window: drag it, resize it, and use its
+    scroll bars when it does not fit on the screen.  On a color
+    screen it starts in graphical tiles; Game > Tile Mode (cmd-T)
+    switches between tiles and ASCII.  Black & white screens always
+    use ASCII.
+
+    Game > Overview Window shows the whole level in a small window;
+    its close box hides it again.
+
+    Messages appear in their own window; Game > Previous Message
+    (cmd-P) shows earlier ones.  Menus and text appear in windows
+    that are dismissed with Space, Return or Enter; Escape dismisses
+    them without paging to the end.
+
+    Game > Save Window Positions records where the windows are and
+    how big the map is (separately for tiles and ASCII); the next
+    game starts with that layout.  Moving a window by itself does not
+    record anything.  Game > Reposition Windows (cmd-N) puts the
+    windows back in their default places.
+
+
+=== Menus and keys
+    The menu bar gives access to most commands:
+        File   - Save (cmd-S) and Quit (cmd-Q).
+        Edit   - Preferences.
+        Help   - options, help, key descriptions and version info.
+        Info   - inventory, looking around, naming, discoveries,
+                 overview and chronicle.
+        Equip  - weapons, armor and accessories.
+        Act    - doors, containers, stairs, travel, praying and other
+                 actions.
+        Magic  - reading, quaffing, spells, zapping and invoking.
+        Item   - dropping, picking up and eating.
+        Game   - redraw (cmd-R), messages, window layout, tile mode,
+                 overview window and play mode.
+    Each menu entry shows the key or extended command (#name) that
+    does the same thing from the keyboard.
+
+
+=== Mouse
+    Click a square on the map for a menu of things to do there, such
+    as moving or travelling to it, opening or kicking a door, or
+    looking at what is there.  Shift-click a square to have it
+    described.  Yes/no questions on the message line offer buttons
+    that can be clicked.
+
+
+=== Preferences
+    Edit > Preferences sets the display options that belong to the
+    Mac interface: tiled map, tiles in menus, hit-point bar, two or
+    three status lines, sound, and the font and size of the map,
+    status, message, menu and text windows.  Changes take effect the
+    next time NetHack is launched.
+
+    These settings are kept in "NetHack Preferences" in the System
+    Folder's Preferences folder, together with the saved window
+    positions, and override the same options in "NetHack Defaults".
+    "Forget Settings" removes them so that "NetHack Defaults" applies
+    again.
+
+    All other options are set by editing the "NetHack Defaults" text
+    file, for example:
+
+        OPTIONS=name:Arnold,time,!autopickup
+
+    See the Options entry of the Help menu for the full list.
+
+
+=== Files
+    NetHack keeps these in its own folder:
+        nhdat            game data; do not remove.
+        NetHack Defaults option settings (a text file).
+        record           the high-score list.
+        saved games, bones files of earlier adventurers, and the
+        level files of the game in progress ("1Name.0", "1Name.1",
+        ...).
+    Level files left behind by a crash can be turned back into a
+    saved game with the Recover application (see "Read Me").

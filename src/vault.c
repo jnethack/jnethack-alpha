@@ -1,4 +1,4 @@
-/* NetHack 5.0	vault.c	$NHDT-Date: 1737622664 2025/01/23 00:57:44 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.113 $ */
+/* $NHDT-Header: NetHack 5.0 vault.c 2026/06/20_16:31:12 NetHack-5.0:1.125 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -146,6 +146,7 @@ restfakecorr(struct monst *grd)
     /* it seems you left the corridor - let the guard disappear */
     if (clear_fcorr(grd, FALSE)) {
         grd->isgd = 0; /* dmonsfree() should delete this mon */
+        grd->mstate &= ~MON_PARKED;
         mongone(grd);
     }
 }
@@ -162,8 +163,11 @@ parkguard(struct monst *grd)
         remove_monster(grd->mx, grd->my);
         newsym(grd->mx, grd->my);
     }
-    if (m_at(0, 0) != grd)
+    if (m_at(0, 0) != grd) {
+        grd->mstate &= ~TERRAIN_FALLOUT_MASK;
+        grd->mstate |= MON_PARKED;
         place_monster(grd, 0, 0);
+    }
     /* [grd->mx,my just got set to 0,0 by place_monster(), so this
        just sets EGD(grd)->ogx,ogy to 0,0 too; is that what we want?] */
     EGD(grd)->ogx = grd->mx;
@@ -996,7 +1000,7 @@ gd_move(struct monst *grd)
                 gd_letknow(grd);
                 return -1;
             } else {
-                if (!Deaf) {
+                if (!Deaf && mdistu(grd) <= 10*10) {
                     SetVoice(grd, 0, 80, 0);
                     verbalize("Well, begone.");
                 }

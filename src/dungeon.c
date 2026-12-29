@@ -1,4 +1,4 @@
-/* NetHack 5.0	dungeon.c	$NHDT-Date: 1737343478 2025/01/19 19:24:38 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.228 $ */
+/* $NHDT-Header: NetHack 5.0 dungeon.c 2026/11/02_21:05:17 NetHack-5.0:1.243 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -304,6 +304,25 @@ find_level(const char *s)
         if (!strcmpi(s, curr->proto))
             break;
     return curr;
+}
+
+/* like find_level, but match partial file proto name,
+   eg. finds quest levels easier */
+s_level *
+find_level_substr(const char *s)
+{
+    s_level *curr = NULL;
+
+    if ((curr = find_level(s)) != 0) {
+        return curr;
+    } else {
+        char qbuf[QBUFSZ];
+
+        Snprintf(qbuf, sizeof qbuf, "%s-%s", gu.urole.filecode, s);
+        if ((curr = find_level(qbuf)) != 0)
+            return curr;
+    }
+    return NULL;
 }
 
 /* Find the branch that links the named dungeon. */
@@ -809,6 +828,11 @@ init_dungeon_levels(
     nlevels = (int) lua_tointeger(L, -1);
     pd->tmpdungeon[dngidx].levels = nlevels;
     lua_pop(L, 1);
+    /* bound the count before the fill loop writes
+       pd->tmplevel[pd->n_levs + f]; a post-loop check would let an
+       oversized dungeon.lua corrupt proto_dungeon first */
+    if (pd->n_levs + nlevels > LEV_LIMIT)
+        panic("init_dungeon: too many special levels");
     for (f = 0; f < nlevels; f++) {
         lua_pushinteger(L, f + 1);
         lua_gettable(L, -2);
@@ -859,8 +883,6 @@ init_dungeon_levels(
         lua_pop(L, 1);
     }
     pd->n_levs += nlevels;
-    if (pd->n_levs > LEV_LIMIT)
-        panic("init_dungeon: too many special levels");
 }
 
 staticfn void
@@ -886,6 +908,10 @@ init_dungeon_branches(
     nbranches = (int) lua_tointeger(L, -1);
     pd->tmpdungeon[dngidx].branches = nbranches;
     lua_pop(L, 1);
+    /* same ordering rule as init_dungeon_levels(): bound the count
+       before the loop writes pd->tmpbranch[pd->n_brs + f] */
+    if (pd->n_brs + nbranches > BRANCH_LIMIT)
+        panic("init_dungeon: too many branches");
     for (f = 0; f < nbranches; f++) {
         lua_pushinteger(L, f + 1);
         lua_gettable(L, -2);
@@ -925,8 +951,6 @@ init_dungeon_branches(
         lua_pop(L, 1);
     }
     pd->n_brs += nbranches;
-    if (pd->n_brs > BRANCH_LIMIT)
-        panic("init_dungeon: too many branches");
 }
 
 staticfn void
@@ -1001,7 +1025,7 @@ init_dungeon_dungeons(
 {
     char *dgn_name, *dgn_bonetag, *dgn_protoname, *dgn_fill;
     char *dgn_themerms;
-    int dgn_base, dgn_range, dgn_align, dgn_entry, dgn_chance, dgn_flags;
+    int dgn_base, dgn_range, dgn_d_align, dgn_align, dgn_entry, dgn_chance, dgn_flags;
 
     dgn_name = get_table_str(L, "name");
     /* TODO: accept single char or "none" for bonetag */
@@ -1009,7 +1033,8 @@ init_dungeon_dungeons(
     dgn_protoname = get_table_str_opt(L, "protofile", emptystr);
     dgn_base = get_table_int(L, "base");
     dgn_range = get_table_int_opt(L, "range", 0);
-    dgn_align = get_dgn_align(L);
+    dgn_d_align = get_dgn_align(L);
+    dgn_align = ((dgn_d_align & D_ALIGN_MASK) >> 4);
     dgn_entry = get_table_int_opt(L, "entry", 0);
     dgn_chance = get_table_int_opt(L, "chance", 100);
     dgn_flags = get_dgn_flags(L);
@@ -1058,11 +1083,22 @@ init_dungeon_dungeons(
     pd->tmpdungeon[dngidx].chance = dgn_chance;
     pd->tmpdungeon[dngidx].entry_lev = dgn_entry;
 
-    /* FIXME: these should have length checks */
+    if (Strlen(dgn_fill) >= sizeof svd.dungeons[dngidx].fill_lvl)
+        panic("fill_lvl too long for dungeon %d", dngidx);
     Strcpy(svd.dungeons[dngidx].fill_lvl, dgn_fill);
+
+    if (Strlen(dgn_name) >= sizeof svd.dungeons[dngidx].dname)
+        panic("dname too long for dungeon %d", dngidx);
     Strcpy(svd.dungeons[dngidx].dname, dgn_name);
+
+    if (Strlen(dgn_protoname) >= sizeof svd.dungeons[dngidx].proto)
+        panic("proto too long for dungeon %d", dngidx);
     Strcpy(svd.dungeons[dngidx].proto, dgn_protoname);
+
+    if (Strlen(dgn_themerms) >= sizeof svd.dungeons[dngidx].themerms)
+        panic("themerms too long for dungeon %d", dngidx);
     Strcpy(svd.dungeons[dngidx].themerms, dgn_themerms);
+
     /* FIXME: accept "none", convert that to '\0' */
     svd.dungeons[dngidx].boneid = *dgn_bonetag ? *dgn_bonetag : 0;
     free((genericptr) dgn_fill);
@@ -2083,7 +2119,7 @@ level_difficulty(void)
     return res;
 }
 
-/* within same branch, or else main dungeon <-> gehennom */
+/* within same branch, or else main dungeon <-> Gehennom */
 #define dlev_in_current_branch(dlev) \
     (dlev.dnum == u.uz.dnum                     \
      || (u.uz.dnum == valley_level.dnum         \

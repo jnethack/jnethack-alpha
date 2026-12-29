@@ -1,11 +1,15 @@
-% NetHack 5.0  Guidebook.tex $NHDT-Date: 1770881338 2026/02/11 23:28:58 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.596 $ */
+% $NHDT-Header: NetHack 5.0 Guidebook.tex 2026/09/25_23:45:30 NetHack-5.0:1.636 $
+% Copyright (c) Mike Stephenson 2002.
+% NetHack may be freely redistributed.  See license for details.
 \documentclass[titlepage]{article}
 \usepackage[hidelinks]{hyperref}
 \usepackage{longtable}
 \usepackage{enumitem}
 \usepackage[a4paper, text={160mm, 220mm}, centering]{geometry}
 
-\setlist[description]{leftmargin=30mm, topsep=2mm, partopsep=0mm, parsep=0mm, itemsep=1mm, labelwidth=28mm, labelsep=2mm}
+\setlist[description]{leftmargin=30mm,
+topsep=2mm, partopsep=0mm, parsep=0mm,
+itemsep=1mm, labelwidth=28mm, labelsep=2mm}
 
 \hyphenation{CRASHREPORTURL}
 
@@ -23,9 +27,9 @@
 
 %.au
 \author{Original version - Eric S. Raymond\\
-(Edited and expanded for 5.0.0 by Mike Stephenson and others)}
+(Edited and expanded for 5.0.1 by Mike Stephenson and others)}
 %DO NOT REMOVE NH_DATESUB \date{Date(%B %-d, %Y)}
-\date{May 2, 2026}
+\date{December 23, 2026}
 
 \maketitle
 
@@ -274,7 +278,6 @@ The way the screen looks for you depends on your platform.
 %
 % Width is forced to match similar figure in Guidebook.mn where it is
 % constrained by the margins of plain text output (Guidebook.txt).
-\vbox{
 \begin{verbatim}
         The bat bites!
 
@@ -293,12 +296,10 @@ The way the screen looks for you depends on your platform.
 \begin{center}
 Figure 1
 \end{center}
-}
 
 % 3-line status includes trailing spaces to force the width to match the
 % 2-line data above; unlike Guidebook.pm, we can't add a trailing comment
 % to make them visible
-\vbox{
 \begin{verbatim}
         Player the Rambler   St:12 Dx:7 Co:18 In:11 Wi:9 Ch:15        
         Neutral $:993 HP:9(12) Pw:3(3) AC:10 Exp:1/19 Hungry          
@@ -307,7 +308,6 @@ Figure 1
 \begin{center}
 Figure 2
 \end{center}
-}
 
 %.hn 2
 \subsection*{The status lines (bottom)}
@@ -3980,27 +3980,33 @@ Example:
 
 %.lp
 \item[HACKDIR]
+{[}Not available on Unix]\\
 Default location of files \textit{NetHack} needs. On Windows HACKDIR
 defaults to the location of the \textit{NetHack.exe} or \textit{NetHackw.exe} file
 so setting HACKDIR to override that is not usually necessary or recommended.
 %.lp
 \item[LEVELDIR]
+{[}Not available on Unix]\\
 The location that in-progress level files are stored. Defaults to HACKDIR,
 must be writable.
 %.lp
 \item[SAVEDIR]
+{[}Not available on Unix]\\
 The location where saved games are kept. Defaults to HACKDIR, must be
 writable.
 %.lp
 \item[BONESDIR]
+{[}Not available on Unix]\\
 The location that bones files are kept. Defaults to HACKDIR, must be
 writable.
 %.lp
 \item[LOCKDIR]
+{[}Not available on Unix]\\
 The location that file synchronization locks are stored. Defaults to
 HACKDIR, must be writable.
 %.lp
 \item[TROUBLEDIR]
+{[}Not available on Unix]\\
 The location that a record of game aborts and self-diagnosed game problems
 is kept. Defaults to HACKDIR, must be writable.
 %
@@ -4817,7 +4823,8 @@ automatically chosen.
 On some systems, the default is the player's user name;
 on others, there is no default and the player will be prompted.
 The former can made to behave like the latter by specifying a generic name
-such as ``player''.
+such as ``player''. The GENERICUSERS= setting in sysconf controls which
+names are considered generic.
 Cannot be set with the `\texttt{O}' command.
 %.lp
 \item[news]
@@ -6290,7 +6297,7 @@ Each SOUND entry is broken down into the following parts:
 
 %.sd
 %.si
-\texttt{MESG} --- message window mapping (the only one supported in 5.0.0);\\
+\texttt{MESG} --- message window mapping (the only one supported in 5.0.0 and beyond);\\
 \texttt{msgtype} --- optional; message type to use, see ``Configuring User Sounds''\\
 \texttt{pattern} --- the pattern to match;\\
 \texttt{sound file} --- the sound file to play;\\
@@ -6755,7 +6762,7 @@ individually within your own nethack.rc file.
 
 The format for defining a glyph representation is:\\
 \begin{verbatim}
-OPTIONS=glyph:glyphid/U+nnnn/R-G-B
+OPTIONS=glyph:glyphname/U+nnnn/R-G-B
 \end{verbatim}
 
 The window port that is active needs to provide support for displaying UTF-8
@@ -6763,18 +6770,18 @@ character sequences and explicit 24-bit red-green-blue colors in order for the g
 representation to be visible as specified.
 
 For example, the following line in your configuration file will cause
-the glyph representation for glyphid G\textunderscore pool to use Unicode codepoint
+the glyph representation for glyphname G\textunderscore pool to use Unicode codepoint
 U+224B and the color represented by R-G-B value 0-0-160:\\
 \begin{verbatim}
 OPTIONS=glyph:G_pool/U+224B/0-0-160
 \end{verbatim}
 
-The list of acceptable glyphid's can be produced by
+The list of acceptable glyphnames can be produced by
 \begin{verbatim}
-    nethack --glyphids
+    nethack --dumpglyphnames
 \end{verbatim}
 Individual NetHack glyphs can be specified using the G\textunderscore prefix,
-or you can use an S\textunderscore symbol for a glyphid and store the custom
+or you can use an S\textunderscore symbol for a glyphname and store the custom
 representation for all NetHack glyphs that would map to that
 particular symbol.
 
@@ -6909,6 +6916,10 @@ The syntax is the same as WIZARDS.
 A list of users who are allowed to use the explore mode.
 The syntax is the same as WIZARDS.
 %.lp
+\item[GENERICUSERS]
+A list of user names that should prompt ``Who are you?''
+rather than become a character's name.
+%.lp
 \item[MSGHANDLER]
 A path and filename of executable.  Whenever a message-window
 message is shown, \textit{NetHack} runs this program.  The program will get
@@ -6980,7 +6991,7 @@ Only available if your game is compiled with DUMPLOG.
 Allows the following placeholders:
 % FIXME: this should be changed to a nested list or else be forcibly indented
 \texttt{\%\%}  --- literal `\texttt{\%}'\\
-\texttt{\%v}  --- version (eg. ``\texttt{5.0.0-0}'')\\
+\texttt{\%v}  --- version (eg. ``\texttt{5.0.1-0}'')\\
 \texttt{\%u}  --- game UID\\
 \texttt{\%t}  --- game start time, UNIX timestamp format\\
 \texttt{\%T}  --- current time, UNIX timestamp format\\
@@ -7004,7 +7015,7 @@ large unless it is actively maintained.
 %.lp
 \item[CRASHREPORTURL]
 If set to
-\url{https://www.nethack.org/links/cr-37BETA.html}
+\url{https://www.nethack.org/links/cr-5.0.1.html}
 and support is compiled in, brings up a browser window populated with
 the information needed to report a problem if the game panics or ends
 up in an internally inconsistent state, or if the \#bugreport command is
@@ -7588,7 +7599,6 @@ and dungeon compilers of past versions, with a new Lua interpreter-based
 approach to provide those elements. Lua is also used for the quest texts
 in \textit{NetHack} 5.0.0. The entire development team acknowledges the work
 done by \textit{Pasi Kallinen} to make that happen.
-\textit{Ray Chason}
 
 %.pg
 \medskip
@@ -7624,7 +7634,7 @@ port has helped make that possible and mostly painless.
 %.pg
 \medskip
 People that contributed to the Windows port of \textit{NetHack} 5.0 since the
-development of \textit{NetHack} 5.0 begain over eleven years ago, included
+development of \textit{NetHack} 5.0 began over eleven years ago, included
 \textit{Michael Allison}, \textit{David Cohrs}, \textit{Bart House},
 \textit{Pasi Kallinen}, \textit{Alex Kompel}, \textit{Dion Nicolaas},
 \textit{Derek S. Ray} and \textit{Yitzhak Sapir}.
@@ -7634,6 +7644,14 @@ development of \textit{NetHack} 5.0 begain over eleven years ago, included
 With sadness, the devteam would like to acknowledge and remember the past
 contributions from the late \textit{Ron Van Iwaarden}, who was the sole maintainer
 of \textit{NetHack} for OS/2 for several past \textit{NetHack} releases. Ron will be missed.
+
+%.pg
+\medskip
+\textit{NetHack} 5.0.1 was released on December 23, 2026 containing over 200 bug
+and security fixes. \textit{NetHack} 5.0.1 brought back support for old
+m68k Mac and Atari, and for PowerPC Mac thanks to \textit{Ingo Paschke}.
+\textit{Ray Chason} provided some needed modernization to X11 font-handling.
+\textit{Joris Goosen} added a Nintendo 3DS port.
 
 %.pg
 \medskip
@@ -7721,8 +7739,9 @@ Ingo Paschke & Mike Engber & Yitzhak Sapir
 %%%Don't need next line if a UNIX macro automatically inserts footnotes.
 %UNIX is a registered trademark of AT\&T.\\
 %Lattice is a trademark of Lattice, Inc.\\
-%Atari and 1040ST are trademarks of Atari, Inc.\\
+%Atari and 1040ST are trademarks of Atari Interactive, Inc.\\
 %Amiga is a trademark of Commodore-Amiga, Inc.\\
+%Nintendo, Nintendo 3DS are trademarks of Nintendo Co., Ltd.\\
 %%.sm
 %Brand and product names are trademarks or registered trademarks
 %of their respective holders.

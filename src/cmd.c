@@ -1,4 +1,4 @@
-/* NetHack 5.0	cmd.c	$NHDT-Date: 1762680996 2025/11/09 01:36:36 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.755 $ */
+/* $NHDT-Header: NetHack 5.0 cmd.c 2026/09/30_14:47:34 NetHack-5.0:1.788 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -129,6 +129,7 @@ staticfn void mcmd_addmenu(winid, int, const char *);
 staticfn int there_cmd_menu_self(winid, coordxy, coordxy, int *);
 staticfn int there_cmd_menu_next2u(winid, coordxy, coordxy, int, int *);
 staticfn int there_cmd_menu_far(winid, coordxy, coordxy, int);
+staticfn boolean mousebtn_has_lookat(void);
 staticfn int there_cmd_menu_common(winid, coordxy, coordxy, int, int *);
 staticfn void act_on_act(int, coordxy, coordxy);
 staticfn char there_cmd_menu(coordxy, coordxy, int);
@@ -674,10 +675,15 @@ doextlist(void)
                     add_menu_heading(menuwin, buf);
                     menushown[pass] = 1;
                 }
-                /* longest ef_txt at present is "wizrumorcheck" (13 chars);
-                   2nd field will be "    " or " [A]" or " [m]" or "[mA]" */
-                Sprintf(buf, " %-14s %4s %s", efp->ef_txt,
-                        doc_extcmd_flagstr(menuwin, efp), cmd_desc);
+                if (iflags.menu_tab_sep) {
+                    Sprintf(buf, " %s\t%s\t%s", efp->ef_txt,
+                            doc_extcmd_flagstr(menuwin, efp), cmd_desc);
+                } else {
+                    /* longest ef_txt at present is "wizrumorcheck" (13 chars);
+                       2nd field will be "    " or " [A]" or " [m]" or "[mA]" */
+                    Sprintf(buf, " %-14s %4s %s", efp->ef_txt,
+                            doc_extcmd_flagstr(menuwin, efp), cmd_desc);
+                }
                 add_menu_str(menuwin, buf);
                 ++n;
             }
@@ -733,7 +739,8 @@ doextlist(void)
     return ECMD_OK;
 }
 
-#if defined(TTY_GRAPHICS) || defined(CURSES_GRAPHICS)
+#if defined(TTY_GRAPHICS) || defined(CURSES_GRAPHICS) \
+    || defined(AMIGA_INTUITION)
 #define MAX_EXT_CMD 200 /* Change if we ever have more ext cmds */
 
 DISABLE_WARNING_FORMAT_NONLITERAL
@@ -1840,9 +1847,11 @@ struct ext_func_tab extcmdlist[] = {
               do_rush, PREFIXCMD, NULL },
     { 'S',    "save", "save the game and exit",
               dosave, IFBURIED | GENERALCMD | NOFUZZERCMD, NULL },
+#ifdef SAVECONFIG
     { '\0',   "saveoptions", "save the game configuration",
               do_write_config_file,
               IFBURIED | GENERALCMD | NOFUZZERCMD, NULL },
+#endif
     { 's',    "search", "search for traps and secret doors",
               dosearch, IFBURIED | CMD_M_PREFIX, "searching" },
     { '*',    "seeall", "show all equipment in use",
@@ -1995,7 +2004,9 @@ struct ext_func_tab extcmdlist[] = {
               wiz_smell, IFBURIED | AUTOCOMPLETE | WIZMODECMD, NULL },
     { '\0',   "wiztelekinesis", "telekinesis",
               wiz_telekinesis, IFBURIED | AUTOCOMPLETE | WIZMODECMD, NULL },
-    { '\0',   "wizwhere", "show locations of special levels",
+    { '\0',   "wizthrowranges", "throw/hurtle range calc", wiz_throwranges,
+              IFBURIED | AUTOCOMPLETE | WIZMODECMD, NULL },
+    { '\0', "wizwhere", "show locations of special levels",
               wiz_where, IFBURIED | AUTOCOMPLETE | WIZMODECMD, NULL },
     { C('w'), "wizwish", "wish for something",
               wiz_wish, IFBURIED | CMD_M_PREFIX | WIZMODECMD, NULL },
@@ -2299,7 +2310,9 @@ handler_rebind_keys_add(boolean keyfirst)
     char buf2[QBUFSZ];
     uchar key = '\0';
     int clr = NO_COLOR;
+    char cmdstr[BUFSZ];
 
+    cmdstr[0] = '\0';
     if (keyfirst) {
         pline("Bind which key? ");
         key = pgetchar();
@@ -2353,7 +2366,7 @@ handler_rebind_keys_add(boolean keyfirst)
     destroy_nhwindow(win);
     if (npick > 0) {
         struct Cmd_bind *prevcmd;
-        char cmdstr[BUFSZ];
+        const struct ext_func_tab *prevec;
 
         i = picks->item.a_int;
         free((genericptr_t) picks);
@@ -2389,12 +2402,14 @@ handler_rebind_keys_add(boolean keyfirst)
         }
 
         prevcmd = cmdbind_get(key);
+        /* binding "nothing" frees prevcmd, so note its command first */
+        prevec = prevcmd ? prevcmd->cmd : (const struct ext_func_tab *) 0;
 
         if (bind_key(key, cmdstr, TRUE)) {
-            if (prevcmd && prevcmd->cmd != ec) {
+            if (prevec && prevec != ec) {
                 pline("Changed key '%s' from \"%s\" to \"%s\".",
-                      key2txt(key, buf2), prevcmd->cmd->ef_txt, cmdstr);
-            } else if (!prevcmd) {
+                      key2txt(key, buf2), prevec->ef_txt, cmdstr);
+            } else if (!prevec) {
                 pline("Bound key '%s' to \"%s\".",
                       key2txt(key, buf2), cmdstr);
             }
@@ -2493,7 +2508,8 @@ handler_change_autocompletions(void)
             if (strlen(ec->ef_txt) < 2)
                 continue;
 
-            Sprintf(buf, "%s", ec->ef_txt);
+            /* switched to Snprintf to eliminate -Wformat-overflow warning */
+            Snprintf(buf, sizeof buf, "%s", ec->ef_txt);
 
             for (j = 0; j < n; ++j) {
                 if (ec == &extcmdlist[(picks[j].item.a_int - 1)]) {
@@ -2956,7 +2972,7 @@ dokeylist(void)
     Sprintf(buf, "%-7s", key2txt(key, buf2));
 #else
     /* first of the keyless commands */
-    Sprintf(buf2, "[%s]", key2txt(key, buf));
+    Snprintf(buf2, sizeof buf2, "[%s]", key2txt(key, buf));
     Sprintf(buf, "%-21s", buf2);
 #endif
     Strcat(buf, " interrupt: break out of NetHack (SIGINT)");
@@ -3964,7 +3980,8 @@ getdir(const char *s)
     if (cmdq) {
         if (cmdq->typ == CMDQ_DIR) {
             if (!cmdq->dirz) {
-                dirsym = gc.Cmd.dirchars[xytodir(cmdq->dirx, cmdq->diry)];
+                dirsym = gc.Cmd.dirchars[xytodir(sgn(cmdq->dirx),
+                                                 sgn(cmdq->diry))];
             } else {
                 dirsym = gc.Cmd.dirchars[(cmdq->dirz > 0) ? DIR_DOWN
                                                           : DIR_UP];
@@ -4347,21 +4364,20 @@ dotherecmdmenu(void)
     coordxy x = gc.clicklook_cc.x;
     coordxy y = gc.clicklook_cc.y;
 
-    iflags.getdir_click = CLICK_1 | CLICK_2; /* allow 'far' click */
-
-    if (isok(x, y)) {
+    if (isok(x, y) && iflags.getdir_click) {
         if (x == u.ux && y == u.uy)
             ch = here_cmd_menu();
         else
             ch = there_cmd_menu(x, y, iflags.getdir_click);
-        gc.clicklook_cc.x = gc.clicklook_cc.y = -1;
         iflags.getdir_click = 0;
         return (ch && ch != '\033') ? ECMD_TIME : ECMD_OK;
     }
 
+    iflags.getdir_click = CLICK_1 | CLICK_2; /* allow 'far' click in getdir */
     dir = getdir((const char *) 0);
     click = iflags.getdir_click;
     iflags.getdir_click = 0;
+    gc.clicklook_cc.x = gc.clicklook_cc.y = -1;
 
     if (!dir || !isok(u.ux + u.dx, u.uy + u.dy))
         return ECMD_CANCEL;
@@ -4407,11 +4423,16 @@ enum menucmd {
     MCMD_REST,
     MCMD_LOOK_HERE,
     MCMD_LOOK_AT,
+    MCMD_PRAY,
+    MCMD_ENGRAVE,
+    MCMD_ATTRIBUTES,
+    MCMD_PREVIOUS_MESSAGES,
     MCMD_ATTACK_NEXT2U,
     MCMD_UNTRAP_HERE,
     MCMD_OFFER,
     MCMD_INVENTORY,
     MCMD_CAST_SPELL,
+    MCMD_JUMP,
 
     MCMD_THROW_OBJ,
     MCMD_TRAVEL,
@@ -4507,6 +4528,10 @@ there_cmd_menu_self(winid win, coordxy x, coordxy y, int *act UNUSED)
     mcmd_addmenu(win, MCMD_REST, "Rest one turn"), ++K;
     mcmd_addmenu(win, MCMD_SEARCH, "Search around you"), ++K;
     mcmd_addmenu(win, MCMD_LOOK_HERE, "Look at what is here"), ++K;
+    mcmd_addmenu(win, MCMD_PRAY, "Pray here"), ++K;
+    mcmd_addmenu(win, MCMD_ENGRAVE, "Engrave here"), ++K;
+    mcmd_addmenu(win, MCMD_ATTRIBUTES, "View attributes"), ++K;
+    mcmd_addmenu(win, MCMD_PREVIOUS_MESSAGES, "Access memories"), ++K;
 
     if (num_spells() > 0)
         mcmd_addmenu(win, MCMD_CAST_SPELL, "Cast a spell"), ++K;
@@ -4516,6 +4541,9 @@ there_cmd_menu_self(winid win, coordxy x, coordxy y, int *act UNUSED)
             mcmd_addmenu(win, MCMD_UNTRAP_HERE,
                          "Attempt to disarm trap"), ++K;
     }
+    if (Jumping) {
+        mcmd_addmenu(win, MCMD_JUMP, "Jump"), ++K;
+    }
     return K;
 }
 
@@ -4524,7 +4552,7 @@ staticfn int
 there_cmd_menu_next2u(
     winid win,
     coordxy x, coordxy y,
-    int mod,
+    int mod UNUSED,
     int *act)
 {
     int K = 0;
@@ -4557,7 +4585,7 @@ there_cmd_menu_next2u(
                          "Search the door for a trap"), ++K;
             /* [what about #force?] */
             mcmd_addmenu(win, MCMD_KICK_DOOR, "Kick the door"), ++K;
-        } else if ((dm & D_ISOPEN) && (mod == CLICK_2)) {
+        } else if ((dm & D_ISOPEN)) {
             mcmd_addmenu(win, MCMD_CLOSE_DOOR, "Close the door"), ++K;
         }
     }
@@ -4614,25 +4642,42 @@ there_cmd_menu_next2u(
         mcmd_addmenu(win, MCMD_ATTACK_NEXT2U, buf), ++K;
         /* attacking overrides any other automatic action */
         *act = MCMD_ATTACK_NEXT2U;
-    } else {
-        /* "Move %s", direction - handled below */
+    } else if (test_move(u.ux, u.uy, x-u.ux, y-u.uy, TEST_MOVE)) {
+        mcmd_addmenu(win, MCMD_MOVE_DIR, "Move here"); ++K;
+        *act = MCMD_MOVE_DIR;
     }
     return K;
 }
 
 staticfn int
-there_cmd_menu_far(winid win, coordxy x, coordxy y, int mod)
+there_cmd_menu_far(winid win,
+                   coordxy x, coordxy y,
+                   int mod UNUSED)
 {
     int K = 0;
 
-    if (mod == CLICK_1) {
-        if (linedup(u.ux, u.uy, x, y, 1)
-            && dist2(u.ux, u.uy, x, y) < 18*18)
-            mcmd_addmenu(win, MCMD_THROW_OBJ, "Throw something"), ++K;
+    if (linedup(u.ux, u.uy, x, y, 1)
+        && dist2(u.ux, u.uy, x, y) < 18*18)
+        mcmd_addmenu(win, MCMD_THROW_OBJ, "Throw something"), ++K;
 
+    if (dist2(u.ux, u.uy, x,y) > 2)
         mcmd_addmenu(win, MCMD_TRAVEL, "Travel here"), ++K;
-    }
+
     return K;
+}
+
+/* return TRUE iff at least one of the mouse buttons has
+   the clicklook command bound to it */
+staticfn boolean
+mousebtn_has_lookat(void)
+{
+    int i;
+
+    for (i = 0; i < NUM_MOUSE_BUTTONS; i++)
+        if (gc.Cmd.mousebtn[i] && gc.Cmd.mousebtn[i]->ef_funct == doclicklook)
+            return TRUE;
+
+    return FALSE;
 }
 
 staticfn int
@@ -4647,7 +4692,8 @@ there_cmd_menu_common(
     if (mod == CLICK_1 || mod == CLICK_2) { /* ignore iflags.clicklook here */
         /* for self, only include "look at map symbol" if it isn't the
            ordinary hero symbol (steed, invisible w/o see invisible, ?) */
-        if (!u_at(x, y) || Upolyd || glyph_at(x, y) != hero_glyph)
+        if (!mousebtn_has_lookat()
+            && (!u_at(x, y) || Upolyd || glyph_at(x, y) != hero_glyph))
             mcmd_addmenu(win, MCMD_LOOK_AT, "Look at map symbol"), ++K;
     }
     return K;
@@ -4805,7 +4851,7 @@ act_on_act(
         cmdq_add_key(CQ_CANNED, 'y'); /* "There is foo here; eat it?" */
         break;
     case MCMD_DROP:
-        cmdq_add_ec(CQ_CANNED, dodrop);
+        cmdq_add_ec(CQ_CANNED, doddrop);
         break;
     case MCMD_INVENTORY:
         cmdq_add_ec(CQ_CANNED, ddoinv);
@@ -4821,6 +4867,18 @@ act_on_act(
         gc.clicklook_cc.y = u.uy + dy;
         cmdq_add_ec(CQ_CANNED, doclicklook);
         break;
+    case MCMD_PRAY:
+        cmdq_add_ec(CQ_CANNED, dopray);
+        break;
+    case MCMD_ENGRAVE:
+        cmdq_add_ec(CQ_CANNED, doengrave);
+        break;
+    case MCMD_ATTRIBUTES:
+        cmdq_add_ec(CQ_CANNED, doattributes);
+        break;
+    case MCMD_PREVIOUS_MESSAGES:
+        cmdq_add_key(CQ_CANNED, C('p'));
+        break;
     case MCMD_UNTRAP_HERE:
         cmdq_add_ec(CQ_CANNED, dountrap);
         cmdq_add_dir(CQ_CANNED, 0, 0, 1);
@@ -4831,6 +4889,9 @@ act_on_act(
         break;
     case MCMD_CAST_SPELL:
         cmdq_add_ec(CQ_CANNED, docast);
+        break;
+    case MCMD_JUMP:
+        cmdq_add_ec(CQ_CANNED, dojump);
         break;
     default:
         break;
@@ -4908,8 +4969,10 @@ click_to_cmd(coordxy x, coordxy y, int mod)
     gc.clicklook_cc.x = x;
     gc.clicklook_cc.y = y;
 
-    if (gc.Cmd.mousebtn[mod-1])
+    if (gc.Cmd.mousebtn[mod-1]) {
         cmdq_add_ec(CQ_CANNED, gc.Cmd.mousebtn[mod-1]->ef_funct);
+        iflags.getdir_click = mod;
+    }
 }
 
 staticfn int
@@ -5385,6 +5448,7 @@ doclicklook(void)
 
     svc.context.move = FALSE;
     auto_describe(gc.clicklook_cc.x, gc.clicklook_cc.y);
+    gc.clicklook_cc.x = gc.clicklook_cc.y = -1;
 
     return ECMD_OK;
 }

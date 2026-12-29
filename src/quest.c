@@ -1,4 +1,4 @@
-/* NetHack 5.0	quest.c	$NHDT-Date: 1774269965 2026/03/23 04:46:05 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.46 $ */
+/* $NHDT-Header: NetHack 5.0 quest.c 2026/06/20_22:26:43 NetHack-5.0:1.50 $ */
 /*      Copyright 1991, M. Stephenson             */
 /* NetHack may be freely redistributed.  See license for details. */
 

@@ -1,4 +1,4 @@
-/* NetHack 5.0	explode.c	$NHDT-Date: 1736530208 2025/01/10 09:30:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.122 $ */
+/* $NHDT-Header: NetHack 5.0 explode.c 2026/10/17_17:31:03 NetHack-5.0:1.133 $ */
 /*      Copyright (C) 1990 by Ken Arromdee */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -207,14 +207,15 @@ explode(
     int i, j, k, damu = dam;
     boolean starting = 1;
     boolean visible, any_shield;
-    int uhurt = 0; /* 0=unhurt, 1=items damaged, 2=you and items damaged */
-    const char *str = (const char *) 0;
+    int uhurt = 0, /* 0=unhurt, 1=items damaged, 2=you and items damaged */
+        do_hallu = 0;
+    const char *str = (const char *) 0, *unmorphed_str = (const char *) 0;
     struct monst *mtmp, *mdef = 0;
     uchar adtyp;
     int explmask[3][3]; /* 0=normal explosion, 1=do shieldeff, 2=do nothing */
     coordxy xx, yy;
     boolean shopdamage = FALSE, generic = FALSE,
-            do_hallu = FALSE, inside_engulfer, grabbed, grabbing;
+            inside_engulfer, grabbed, grabbing;
     coord grabxy;
     char hallu_buf[BUFSZ], killr_buf[BUFSZ];
     short exploding_wand_typ = 0;
@@ -299,9 +300,24 @@ explode(
         /* when explode() is called recursively, svk.killer.name might change
            so retain a copy of the current value for this explosion */
         str = strcpy(killr_buf, svk.killer.name);
-        do_hallu = (Hallucination
-                    && (strstri(str, "'s explosion")
-                        || strstri(str, "s' explosion")));
+
+        unmorphed_str = strstr(str, "morphed into an ");
+        if (unmorphed_str) {
+            unmorphed_str += 16;
+        } else {
+            unmorphed_str = strstr(str, "morphed into a ");
+            if (unmorphed_str)
+                unmorphed_str += 15;
+        }
+
+        if (Hallucination) {
+            do_hallu = ((strstri(str, "'s explosion")
+                         || strstri(str, "s' explosion")))
+                           ? 1
+                       : (strstr(str, "explosion of an ")) ? 2
+                       : (strstr(str, "explosion of a "))  ? 3
+                                                           : 0;
+        }
     }
     if (type == PHYS_EXPL_TYPE) {
         /* currently only gas spores */
@@ -505,7 +521,9 @@ explode(
                 } else if (cansee(xx, yy)) {
                     if (mtmp->m_ap_type)
                         seemimic(mtmp);
-                    pline("%s is caught in the %s!", Monnam(mtmp), str);
+                    pline("%s is caught in the %s%s!", Monnam(mtmp), 
+                          unmorphed_str ? s_suffix(unmorphed_str) : str,
+                          unmorphed_str ? " explosion" : "");
                 }
 
                 itemdmg = destroy_items(mtmp, (int) adtyp, dam);
@@ -534,7 +552,10 @@ explode(
                     if (resist(mtmp, olet, 0, FALSE)) {
                         /* inside_engulfer: <xx,yy> == <u.ux,u.uy> */
                         if (cansee(xx, yy) || inside_engulfer)
-                            pline("%s resists the %s!", Monnam(mtmp), str);
+                            pline("%s resists the %s%s!", Monnam(mtmp),
+                                  unmorphed_str ? s_suffix(unmorphed_str)
+                                                : str,
+                                  unmorphed_str ? " explosion" : "");
                         mdam = (dam + 1) / 2;
                     }
                     /* if grabber is reaching into hero's spot and
@@ -575,9 +596,8 @@ explode(
                                                                 : "killed");
                         xkilled(mtmp, XKILL_NOMSG | XKILL_NOCONDUCT | xkflg);
                     } else {
-                        if (xkflg)
-                            adtyp = AD_RBRE; /* no corpse */
-                        monkilled(mtmp, "", (int) adtyp);
+                        /* AD_RBRE prevents corpse */
+                        monkilled(mtmp, "", xkflg ? AD_RBRE : (int) adtyp);
                     }
                 } else if (!svc.context.mon_moving) {
                     /* all affected monsters, even if mdef is set */
@@ -599,7 +619,9 @@ explode(
                 } while (*hallu_buf != lowc(*hallu_buf));
                 str = hallu_buf;
             }
-            You("are caught in the %s!", str);
+            You("are caught in the %s%s!",
+                unmorphed_str ? s_suffix(unmorphed_str) : str,
+                unmorphed_str ? " explosion" : "");
             iflags.last_msg = PLNMSG_CAUGHT_IN_EXPLOSION;
         }
         /* do property damage first, in case we end up leaving bones */
@@ -609,7 +631,7 @@ explode(
             damu = 0;
             You("are unharmed!");
         } else if (adtyp == AD_PHYS || adtyp == AD_ACID)
-            damu = Maybe_Half_Phys(damu);
+            damu = Maybe_Adjust_Phys(damu, STRANGE_OBJECT);
         if (adtyp == AD_FIRE) {
             (void) burnarmor(&gy.youmonst);
             ignite_items(gi.invent);
@@ -643,10 +665,14 @@ explode(
                 rehumanize();
             } else {
                 if (olet == MON_EXPLODE) {
-                    if (generic) /* explosion was unseen; str=="explosion", */
-                        ; /* svk.killer.name=="gas spore's explosion". */
-                    else if (str != svk.killer.name && str != hallu_buf)
+                    if (generic) {
+                        /* explosion was unseen; str=="explosion", */
+                        /* svk.killer.name=="gas spore's explosion" */
+                        if (!strcmp(str, "explosion"))
+                            Strcpy(svk.killer.name, str);
+                    } else if (str != svk.killer.name && str != hallu_buf) {
                         Strcpy(svk.killer.name, str);
+                    }
                     svk.killer.format = KILLED_BY_AN;
                 } else if (olet == TRAP_EXPLODE) {
                     svk.killer.format = NO_KILLER_PREFIX;
@@ -873,7 +899,8 @@ scatter(
                         hitvalu = 8 + stmp->obj->spe;
                         if (bigmonst(gy.youmonst.data))
                             hitvalu++;
-                        hitu = thitu(hitvalu, Maybe_Half_Phys(dam),
+                        hitu = thitu(hitvalu,
+                                     Maybe_Adjust_Phys(dam, stmp->obj->otyp),
                                      &stmp->obj, (char *) 0);
                         if (!stmp->obj)
                             stmp->stopped = TRUE;
@@ -1020,8 +1047,9 @@ mon_explodes(
     struct monst *mon,
     struct attack *mattk)
 {
-    int dmg;
-    int type;
+    int dmg, type, recent_altform = NON_PM;
+
+
     if (mattk->damn) {
         dmg = d((int) mattk->damn, (int) mattk->damd);
     }
@@ -1046,6 +1074,9 @@ mon_explodes(
         return;
     }
 
+    if (mon->cham != NON_PM && is_shapeshifter(&mons[mon->cham])) {
+        recent_altform = monsndx(mon->data);
+    }
     /* Kill it now so it won't appear to be caught in its own explosion.
      * Must check to see if already dead - which happens if this is called
      * from an AT_BOOM attack upon death. */
@@ -1055,8 +1086,15 @@ mon_explodes(
 
     /* This might end up killing you, too; you never know...
      * also, it is used in explode() messages */
-    Sprintf(svk.killer.name, "%s explosion",
-            s_suffix(pmname(mon->data, Mgender(mon))));
+
+    if (recent_altform != NON_PM && is_shapeshifter(mon->data)) {
+        Sprintf(svk.killer.name, "explosion of %s morphed into %s",
+                an(pmname(mon->data, Mgender(mon))),
+                an(pmname(&mons[recent_altform], Mgender(mon))));
+    } else {
+        Sprintf(svk.killer.name, "%s explosion",
+                s_suffix(pmname(mon->data, Mgender(mon))));
+    }
     svk.killer.format = KILLED_BY_AN;
 
     explode(mon->mx, mon->my, type, dmg, MON_EXPLODE,

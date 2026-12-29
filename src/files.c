@@ -1,4 +1,4 @@
-/* NetHack 5.0	files.c	$NHDT-Date: 1740532826 2025/02/25 17:20:26 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.417 $ */
+/* $NHDT-Header: NetHack 5.0 files.c 2026/11/03_16:37:53 NetHack-5.0:1.459 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -38,7 +38,7 @@
 #include "wintty.h" /* more() */
 #endif
 
-#if (!defined(MACOS9) && !defined(O_WRONLY) && !defined(AZTEC_C)) \
+#if (!defined(MAC68K) && !defined(O_WRONLY) && !defined(AZTEC_C)) \
     || defined(USE_FCNTL)
 #include <fcntl.h>
 #endif
@@ -77,7 +77,7 @@ const
 #endif
 
 #if defined(MSDOS) || defined(OS2) || defined(TOS) || defined(WIN32)
-#ifndef __DJGPP__
+#if !defined(__DJGPP__) && !defined(__MINT__)
 #include <sys\stat.h>
 #else
 #include <sys/stat.h>
@@ -110,10 +110,6 @@ static char fqn_filename_buffer[FQN_NUMBUF][FQN_MAX_FILENAME];
 
 #ifdef AMIGA
 extern char PATH[]; /* see sys/amiga/amidos.c */
-extern char bbs_id[];
-#ifdef __SASC_60
-#include <proto/dos.h>
-#endif
 
 #include <libraries/dos.h>
 extern void amii_set_text_font(char *, int);
@@ -137,7 +133,7 @@ extern boolean get_user_home_folder(char *, size_t);
 #endif
 #endif
 
-#ifdef MACOS9
+#ifdef MAC68K
 #undef unlink
 #define unlink macunlink
 #endif
@@ -440,6 +436,8 @@ validate_prefix_locations(char *reasonbuf)
 
 /* fopen a file, with OS-dependent bells and whistles */
 /* NOTE: a simpler version of this routine also exists in util/dlb_main.c */
+/* NOTE: use fopen_userfile instead if the user controls the filename or
+   the directory in which it's placed (including the current directory) */
 FILE *
 fopen_datafile(const char *filename, const char *mode, int prefix)
 {
@@ -647,7 +645,7 @@ create_levelfile(int lev, char errbuf[])
         nhfp->fd = open(fq_lock, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY,
                         FCMASK);
 #else
-#ifdef MACOS9
+#ifdef MAC68K
         nhfp->fd = maccreat(fq_lock, LEVL_TYPE);
 #else
         nhfp->fd = creat(fq_lock, FCMASK);
@@ -693,7 +691,7 @@ open_levelfile(int lev, char errbuf[])
         nhfp->fpdef = (FILE *) 0;
     }
     if (nhfp && nhfp->structlevel) {
-#ifdef MACOS9
+#ifdef MAC68K
         nhfp->fd = macopen(fq_lock, O_RDONLY | O_BINARY, LEVL_TYPE);
 #else
         nhfp->fd = open(fq_lock, O_RDONLY | O_BINARY, 0);
@@ -859,7 +857,7 @@ create_bonesfile(d_level *lev, char **bonesid, char errbuf[])
         nhfp->fpdef = (FILE *) 0;
         if (nhfp->fpdef) {
 #ifdef SAVEFILE_DEBUGGING
-            nhfp->fpdebug = fopen("create_bonesfile-debug.log", "a");
+            nhfp->fpdebug = fopen_userfile("create_bonesfile-debug.log", "a");
 #endif
         } else {
             failed = errno;
@@ -876,12 +874,12 @@ create_bonesfile(d_level *lev, char **bonesid, char errbuf[])
                            O_WRONLY | O_CREAT | O_TRUNC | O_BINARY,
                            _SH_DENYRW, _S_IREAD | _S_IWRITE);
 #else /* ?MICRO || WIN32 */
-/* implies UNIX or MACOS9 (MACOS9 is for OS9 or earlier) */
-#ifdef MACOS9
+/* implies UNIX or MAC68K (MAC68K is for OS9 or earlier) */
+#ifdef MAC68K
             nhfp->fd = maccreat(file, BONE_TYPE);
 #else
             nhfp->fd = creat(file, FCMASK);
-#endif  /* ?MACOS9 */
+#endif  /* ?MAC68K */
 #endif  /* ?MICRO || WIN32 */
             if (nhfp->fd < 0)
                 failed = errno;
@@ -967,11 +965,11 @@ open_bonesfile(d_level *lev, char **bonesid)
         nhfp->fpdef = (FILE *) 0;
         if (nhfp->fpdef) {
 #ifdef SAVEFILE_DEBUGGING
-            nhfp->fpdebug = fopen("open_bonesfile-debug.log", "a");
+            nhfp->fpdebug = fopen_userfile("open_bonesfile-debug.log", "a");
 #endif
         }
         if (nhfp->structlevel) {
-#if defined(MACOS9)
+#if defined(MAC68K)
             nhfp->fd = macopen(fq_bones, O_RDONLY | O_BINARY, BONE_TYPE);
 #elif defined(WIN32)
             err = _sopen_s(&nhfp->fd, fq_bones, _O_RDONLY | _O_BINARY,
@@ -1062,14 +1060,13 @@ set_savefile_name(boolean regularize_it)
     if (strlen(gs.SAVEF) < (SAVESIZE - 1))
         (void) strncat(gs.SAVEF, svp.plname, (SAVESIZE - strlen(gs.SAVEF)));
 #endif
-#if defined(MICRO) && !defined(WIN32) && !defined(MSDOS)
+#if defined(MAC68K)
+    /* Mac: "<plname>.sav" (extension added below); macfile.c puts it
+       in the Saves folder */
+    Sprintf(gs.SAVEF, "%.*s", MAC_FNAME_PLMAX, svp.plname);
+#elif defined(MICRO) && !defined(WIN32) && !defined(MSDOS)
     if (strlen(gs.SAVEP) < (SAVESIZE - 1))
         Strcpy(gs.SAVEF, gs.SAVEP);
-    else
-#ifdef AMIGA
-        if (strlen(gs.SAVEP) + strlen(bbs_id) < (SAVESIZE - 1))
-            strncat(gs.SAVEF, bbs_id, PATHLEN);
-#endif
     {
         int i = strlen(gs.SAVEP);
 #ifdef AMIGA
@@ -1145,8 +1142,15 @@ set_error_savefile(void)
     }
     Strcat(gs.SAVEF, ".e;1");
 #else
-#ifdef MACOS9
-    Strcat(gs.SAVEF, "-e");
+#ifdef MAC68K
+    {
+        /* swap ".sav" for ".err": same length, still in the Saves folder */
+        size_t n = strlen(gs.SAVEF), e = strlen(SAVE_EXTENSION);
+
+        if (n >= e && !strcmp(gs.SAVEF + n - e, SAVE_EXTENSION))
+            gs.SAVEF[n - e] = '\0';
+        Strcat(gs.SAVEF, MAC_ERRSAVE_EXT);
+    }
 #else
     Strcat(gs.SAVEF, ".e");
 #endif
@@ -1178,14 +1182,14 @@ create_savefile(void)
             nhfp->fd = -1;
             nhfp->fpdef = (FILE *) 0;
 #ifdef SAVEFILE_DEBUGGING
-            nhfp->fplog = fopen("create-savefile.log", "w");
+            nhfp->fplog = fopen_userfile("create-savefile.log", "w");
 #endif
 #if defined(MICRO) || defined(WIN32)
             nhfp->fd = open(fq_save, O_WRONLY | O_BINARY | O_CREAT | O_TRUNC,
                             FCMASK);
 #else /* !MICRO && !WIN32 */
-/* UNIX || MACOS9 implied (MACOS9 is OS9 or earlier only) */
-#ifdef MACOS9
+/* UNIX || MAC68K implied (MAC68K is OS9 or earlier only) */
+#ifdef MAC68K
             nhfp->fd = maccreat(fq_save, SAVE_TYPE);
 #else
             nhfp->fd = creat(fq_save, FCMASK);
@@ -1237,10 +1241,10 @@ open_savefile(void)
             nhfp->fd = -1;
             nhfp->fpdef = (FILE *) 0;
 #ifdef SAVEFILE_DEBUGGING
-            nhfp->fplog = fopen("open-savefile.log", "w");
+            nhfp->fplog = fopen_userfile("open-savefile.log", "w");
 #endif
         }
-#ifdef MACOS9
+#ifdef MAC68K
         nhfp->fd = macopen(fq_save, O_RDONLY | O_BINARY, SAVE_TYPE);
 #else
         nhfp->fd = open(fq_save, O_RDONLY | O_BINARY, 0);
@@ -1278,7 +1282,7 @@ restore_saved_game(void)
 
     nh_uncompress(fq_save);
     if ((nhfp = open_savefile()) != 0) {
-        if ((sfstatus = validate(nhfp, fq_save, FALSE)) != SF_UPTODATE) {
+        if ((sfstatus = validate(nhfp, fq_save, FALSE, 0)) != SF_UPTODATE) {
             close_nhfile(nhfp);
             nhfp = problematic_savefile(sfstatus, fq_save);
         }
@@ -1356,12 +1360,14 @@ check_panic_save(void)
 char *
 plname_from_file(
     const char *filename,
-    boolean without_wait_synch_per_file)
+    boolean without_wait_synch_per_file, int additional_utd_flags)
 {
     NHFILE *nhfp;
     unsigned ln;
     char *result = 0;
     int sfstatus = 0;
+    boolean safe_to_recompress = FALSE;
+    char *targetfile;
 
     Strcpy(gs.SAVEF, filename);
 #ifdef COMPRESS_EXTENSION
@@ -1374,19 +1380,36 @@ plname_from_file(
             gs.SAVEF[sln - xln] = '\0';
     }
 #endif
-    nh_uncompress(gs.SAVEF);
+
+    targetfile =
+#ifdef VAR_PLAYGROUND
+        (char *) fqname(gs.SAVEF, SAVEPREFIX, 0);
+#else
+        gs.SAVEF;
+#endif
+
+    nh_uncompress(targetfile);
     if ((nhfp = open_savefile()) != 0) {
         if ((sfstatus = validate(nhfp, filename,
-                                without_wait_synch_per_file)) == SF_UPTODATE) {
+                                without_wait_synch_per_file,
+                                additional_utd_flags)) == SF_UPTODATE) {
+            int plnres = 0;
+
             /* room for "name+role+race+gend+algn X" where the space before
                X is actually NUL and X is playmode: one of '-', 'X', or 'D' */
             ln = (unsigned) PL_NSIZ_PLUS;
             result = memset((genericptr_t) alloc(ln), '\0', ln);
-            get_plname_from_file(nhfp, result, FALSE);
+            plnres = get_plname_from_file(nhfp, result, (size_t) ln, FALSE);
+            if (plnres < 0) {
+                if (result)
+                    free((genericptr_t) result), result = 0;
+            }
         }
         close_nhfile(nhfp);
+        safe_to_recompress = TRUE;
     }
-    nh_compress(gs.SAVEF);
+    if (safe_to_recompress)
+        nh_compress(targetfile);
     return result; /* file's plname[]+playmode value */
 }
 #endif /* defined(SELECTSAVED) */
@@ -1414,7 +1437,7 @@ get_saved_games(void)
         const char *fq_old_save;
 #endif
         char **files = 0;
-        int i, count_failures = 0;
+        int i, count_failures = 0, utd_flags_to_pass_downstream = 0;
 
         Strcpy(svp.plname, "*");
         set_savefile_name(FALSE);
@@ -1447,7 +1470,11 @@ get_saved_games(void)
             (void) memset((genericptr_t) result, 0, (n + 1) * sizeof (char *));
             for(i = 0; i < n; i++) {
                 char *r;
-                r = plname_from_file(files[i], SUPPRESS_WAITSYNCH_PERFILE);
+                if (!wizard)
+                    utd_flags_to_pass_downstream = UTD_QUIETLY;
+                r = plname_from_file(files[i],
+                                     SUPPRESS_WAITSYNCH_PERFILE,
+                                     utd_flags_to_pass_downstream);
 
                 if (r) {
                     /* this renaming of the savefile is not compatible
@@ -1474,7 +1501,7 @@ get_saved_games(void)
         }
 
         free_saved_games(files);
-        if (count_failures)
+        if (count_failures && !(utd_flags_to_pass_downstream & UTD_QUIETLY))
             wait_synch();
     }
 #endif /* WIN32 */
@@ -1508,7 +1535,7 @@ get_saved_games(void)
 
                         Sprintf(filename, "save/%d%s", uid, name);
                         r = plname_from_file(filename,
-                                             ALLOW_WAITSYNCH_PERFILE);
+                                             ALLOW_WAITSYNCH_PERFILE, 0);
                         if (r)
                             result[j++] = r;
                     }
@@ -1576,7 +1603,10 @@ redirect(
         (void) fprintf(stderr,
                        "freopen of %s for %scompress failed; (%d) %s\n",
                        filename, uncomp ? "un" : "", errno, details);
+#if 0
         nh_terminate(EXIT_FAILURE);
+#endif
+        _exit(EXIT_FAILURE);  /* forked child: no atexit/window-port teardown */
     }
 }
 
@@ -1691,14 +1721,16 @@ docompress_file(const char *filename, boolean uncomp)
             redirect(filename, RDBMODE, stdin, uncomp);
             redirect(cfn, WRBMODE, stdout, uncomp);
         }
-        (void) setgid(getgid());
-        (void) setuid(getuid());
-        (void) execv(args[0], (char *const *) args);
+        if (nh_surrender_privs())
+            (void) execv(args[0], (char *const *) args);
         perror((char *) 0);
         (void) fprintf(stderr, "Exec to %scompress %s failed.\n",
                        uncomp ? "un" : "", filename);
         free((genericptr_t) cfn);
+#if 0
         nh_terminate(EXIT_FAILURE);
+#endif
+        _exit(EXIT_FAILURE);  /* forked child, no tear down */
     } else if (f == -1) {
         perror((char *) 0);
         pline("Fork to %scompress %s failed.", uncomp ? "un" : "", filename);
@@ -2050,7 +2082,7 @@ problematic_savefile(int sfstatus, const char *savefilenm)
 
 /* ----------  BEGIN EXTERNAL CONVERSION HANDLING ----------- */
 
-static boolean cvtinit = FALSE;
+/* static boolean cvtinit = FALSE; */
 
 #ifndef SFCTOOL
 static char *unconverted_filename = 0, *converted_filename = 0;
@@ -2171,7 +2203,7 @@ free_convert_filenames(void)
         free((genericptr_t) converted_filename), converted_filename = 0;
     if (unconverted_filename)
         free((genericptr_t) unconverted_filename), unconverted_filename = 0;
-    cvtinit = FALSE;
+/*    cvtinit = FALSE; */
 }
 
 /* return TRUE if s contains a directory, not just a filespec */
@@ -2459,6 +2491,13 @@ unlock_file(const char *filename)
 
 /* ----------  END FILE LOCKING HANDLING ----------- */
 
+/* ----------  BEGIN FILE PERMISSIONS HANDLING ----------- */
+
+/* fopen_userfile() has been relocated to hackperm.c so
+   NetHack and utilities can use it */
+
+/* ----------  END FILE PERMISSIONS HANDLING ----------- */
+
 /* ----------  BEGIN WIZKIT FILE HANDLING ----------- */
 
 staticfn FILE *
@@ -2475,33 +2514,18 @@ fopen_wizkit_file(void)
         (void) strncpy(gw.wizkit, envp, WIZKIT_MAX - 1);
     if (!gw.wizkit[0])
         return (FILE *) 0;
-
-#ifdef UNIX
-    if (access(gw.wizkit, 4) == -1) {
-        /* 4 is R_OK on newer systems */
-        /* nasty sneaky attempt to read file through
-         * NetHack's setuid permissions -- this is a
-         * place a file name may be wholly under the player's
-         * control
-         */
-        raw_printf("Access to %s denied (%d).", gw.wizkit, errno);
-        wait_synch();
-        /* fall through to standard names */
-    } else
-#endif
-        if ((fp = fopen(gw.wizkit, "r")) != (FILE *) 0) {
+    if ((fp = fopen_userfile(gw.wizkit, "r")) != (FILE *) 0) {
         return fp;
 #if defined(UNIX) || defined(VMS)
     } else {
-        /* access() above probably caught most problems for UNIX */
         raw_printf("Couldn't open requested wizkit file %s (%d).", gw.wizkit,
                    errno);
         wait_synch();
 #endif
     }
 
-#if defined(MICRO) || defined(MACOS9) || defined(__BEOS__) || defined(WIN32)
-    if ((fp = fopen(fqname(gw.wizkit, CONFIGPREFIX, 0), "r")) != (FILE *) 0)
+#if defined(MICRO) || defined(MAC68K) || defined(__BEOS__) || defined(WIN32)
+    if ((fp = fopen_userfile(fqname(gw.wizkit, CONFIGPREFIX, 0), "r")) != (FILE *) 0)
         return fp;
 #else
 #ifdef VMS
@@ -2510,7 +2534,7 @@ fopen_wizkit_file(void)
         Sprintf(tmp_wizkit, "%s%s", envp, gw.wizkit);
     else
         Sprintf(tmp_wizkit, "%s%s", "sys$login:", gw.wizkit);
-    if ((fp = fopen(tmp_wizkit, "r")) != (FILE *) 0)
+    if ((fp = fopen_userfile(tmp_wizkit, "r")) != (FILE *) 0)
         return fp;
 #else /* should be only UNIX left */
     envp = nh_getenv("HOME");
@@ -2518,7 +2542,7 @@ fopen_wizkit_file(void)
         Sprintf(tmp_wizkit, "%s/%s", envp, gw.wizkit);
     else
         Strcpy(tmp_wizkit, gw.wizkit);
-    if ((fp = fopen(tmp_wizkit, "r")) != (FILE *) 0)
+    if ((fp = fopen_userfile(tmp_wizkit, "r")) != (FILE *) 0)
         return fp;
     else if (errno != ENOENT) {
         /* e.g., problems when setuid NetHack can't search home
@@ -2536,7 +2560,7 @@ fopen_wizkit_file(void)
 staticfn void
 wizkit_addinv(struct obj *obj)
 {
-    if (!obj || obj == &hands_obj)
+    if (!obj || Is_pseudoobj(obj))
         return;
 
     /* subset of starting inventory pre-ID */
@@ -2568,7 +2592,7 @@ proc_wizkit_line(char *buf)
     otmp = readobjnam(buf, (struct obj *) 0);
 
     if (otmp) {
-        if (otmp != &hands_obj) {
+        if (!Is_pseudoobj(otmp)) {
             wish_history_add(buf);
             wizkit_addinv(otmp);
         }
@@ -2779,13 +2803,13 @@ check_recordfile(const char *dir UNUSED_if_not_OS2_CODEVIEW)
     }
 #else /* MICRO || WIN32*/
 
-#ifdef MACOS9
+#ifdef MAC68K
     /* Create the "record" file, if necessary */
     fq_record = fqname(RECORD, SCOREPREFIX, 0);
     fd = macopen(fq_record, O_RDWR | O_CREAT, TEXT_TYPE);
     if (fd != -1)
         macclose(fd);
-#endif /* MACOS9 */
+#endif /* MAC68K */
 
 #endif /* MICRO || WIN32*/
 }
@@ -3192,6 +3216,9 @@ reveal_paths(int code)
 #ifdef UNIX
     char *endp, *envp, cwdbuf[PATH_MAX];
 #endif
+    if (nomakedefs.git_sha) {
+        raw_printf("NetHack Git Secure Hash: %s", nomakedefs.git_sha);
+    }
 #ifdef PREFIXES_IN_USE
     int i, maxlen = 0;
 
@@ -3370,6 +3397,7 @@ reveal_paths(int code)
                (int) (sizeof buf - 1 - strlen(buf)));
 #if defined(__APPLE__) /* UNIX+__APPLE__ => MacOSX aka OSX aka macOS */
     if (envp) {
+        /* note: access() here is safe as we don't actually open the file */
         if (access(buf, 4) == -1) { /* 4: R_OK, -1: failure */
             /* read access to default failed; might be protected excessively
                but more likely it doesn't exist; try first alternate:

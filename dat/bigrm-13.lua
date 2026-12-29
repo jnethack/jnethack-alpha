@@ -1,4 +1,4 @@
--- NetHack bigroom bigrm-13.lua	$NHDT-Date: 1652196024 2022/05/10 15:20:24 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.0 $
+-- $NHDT-Header: NetHack 5.0 bigrm-13.lua 2026/06/20_22:35:38 NetHack-5.0:1.7 $
 --	Copyright (c) 2026 by Pasi Kallinen
 -- NetHack may be freely redistributed.  See license for details.
 --

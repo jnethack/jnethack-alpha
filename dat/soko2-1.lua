@@ -1,4 +1,4 @@
--- NetHack sokoban soko2-1.lua	$NHDT-Date: 1652196035 2022/05/10 15:20:35 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.1 $
+-- $NHDT-Header: NetHack 5.0 soko2-1.lua 2026/06/20_22:35:38 NetHack-5.0:1.7 $
 --	Copyright (c) 1998-1999 by Kevin Hugo
 -- NetHack may be freely redistributed.  See license for details.
 --

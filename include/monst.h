@@ -1,4 +1,4 @@
-/* NetHack 5.0	monst.h	$NHDT-Date: 1738640524 2025/02/03 19:42:04 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.67 $ */
+/* $NHDT-Header: NetHack 5.0 monst.h 2026/08/23_22:51:13 NetHack-5.0:1.83 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -55,16 +55,23 @@ enum m_ap_types {
     M_AP_MONSTER   = 3  /* a monster; mostly used for cloned Wizard */
 };
 
-#define MON_FLOOR        0x00
-#define MON_OFFMAP       0x01
-#define MON_DETACH       0x02
-#define MON_MIGRATING    0x04
-#define MON_LIMBO        0x08
-#define MON_BUBBLEMOVE   0x10
-#define MON_ENDGAME_FREE 0x20
-#define MON_ENDGAME_MIGR 0x40
-#define MON_OBLITERATE   0x80
-#define MON_STILL_ARRIVING 0x100
+#define MON_FLOOR          0x00000000
+#define MON_OFFMAP         0x00000001
+#define MON_DETACH         0x00000002
+#define MON_MIGRATING      0x00000004
+#define MON_LIMBO          0x00000008
+#define MON_BUBBLEMOVE     0x00000010
+#define MON_ENDGAME_FREE   0x00000020
+#define MON_ENDGAME_MIGR   0x00000040
+#define MON_OBLITERATE     0x00000080
+#define MON_STILL_ARRIVING 0x00000100
+#define MON_PARKED         0x00000200
+/* 0x10000000 through 0x40000000 match enum pending_terrain_effects   */
+/*                         0x10000000 */ /* nonflyer_vs_liquid  */
+/*                         0x20000000 */ /* candrown_vs_liquid */
+/*                         0x40000000 */
+#define TERRAIN_FALLOUT_MASK   0x70000000
+
 
 #define M_AP_TYPMASK  0x7
 #define M_AP_F_DKNOWN 0x8
@@ -165,7 +172,10 @@ struct monst {
     Bitfield(mspotted, 1);  /* mon is currently seen by hero */
     Bitfield(mwandexp, 1);  /* mon has experience with wands */
     Bitfield(mgenmklev, 1); /* made by the level generation */
-    /* 5 spare bits */
+    Bitfield(mtimed_sleep, 1); /* Meaningful only while mfrozen is
+				* non-zero and mcanmove is clear */
+    Bitfield(msparebit, 1);
+    /* 3 spare bits */
 
     unsigned long mstrategy; /* for monsters with mflag3: current strategy */
 #ifdef NHSTDC
@@ -212,6 +222,10 @@ struct monst {
 
 /* dead monsters stay on the fmon list until dmonsfree() at end of turn */
 #define DEADMONSTER(mon) ((mon)->mhp < 1)
+/* vault guards intentionally remain on the fmon list at 0,0 until
+   the temporary corridor is dealt with */
+#define PARKEDMONSTER(mon) ((mon)->isgd && (mon)->mx == 0)
+/* eventually, we'll be able to use (((mon)->mstate & MON_PARKED) != 0) */
 
 #define is_starting_pet(mon) ((mon)->m_id == svc.context.startingpet_mid)
 #define is_vampshifter(mon) \
@@ -249,10 +263,15 @@ struct monst {
 
 #define engulfing_u(mon) (u.uswallow && (u.ustuck == (mon)))
 #define helpless(mon) ((mon)->msleeping || !(mon)->mcanmove)
+#define timed_sleep(mon) \
+    ((mon)->mtimed_sleep && (mon)->mfrozen && !(mon)->mcanmove)
 
 #define mon_perma_blind(mon) (!mon->mcansee && !mon->mblinded)
 
-#define mon_offmap(mon) ((mon)->mstate != MON_FLOOR)
+#define MON_OFF_MAP_BITS (MON_OFFMAP | MON_DETACH | MON_LIMBO | MON_MIGRATING \
+               | MON_ENDGAME_FREE | MON_ENDGAME_MIGR | MON_BUBBLEMOVE | MON_PARKED)
+
+#define mon_offmap(mon) (((mon)->mstate & (MON_OFF_MAP_BITS)) != 0)
 
 /* Get the maximum difficulty monsters that can currently be generated,
    given the current level difficulty and the hero's level. */

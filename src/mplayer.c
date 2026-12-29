@@ -1,4 +1,5 @@
-/* NetHack 5.0	mplayer.c	$NHDT-Date: 1596498188 2020/08/03 23:43:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.30 $ */
+/* $NHDT-Header: NetHack 5.0 mplayer.c 2026/10/31_22:59:35 NetHack-5.0:1.57 $ */
+/*      Copyright (c) Michael Allison, 2023. */
 /*      Copyright (c) Izchak Miller, 1992.                        */
 /* NetHack may be freely redistributed.  See license for details. */
 

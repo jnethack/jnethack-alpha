@@ -1,4 +1,4 @@
-/* NetHack 5.0	hack.h	$NHDT-Date: 1736530208 2025/01/10 09:30:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.266 $ */
+/* $NHDT-Header: NetHack 5.0 hack.h 2026/10/27_11:20:36 NetHack-5.0:1.309 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2017. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -38,7 +38,6 @@
 #include "sys.h"
 #include "timeout.h"
 #include "winprocs.h"
-#include "wintype.h"
 #include "vision.h"
 #include "you.h"
 
@@ -64,6 +63,7 @@
 #define CXN_PFX_THE 4   /* prefix with "the " (unless pname) */
 #define CXN_ARTICLE 8   /* include a/an/the prefix */
 #define CXN_NOCORPSE 16 /* suppress " corpse" suffix */
+#define CXN_ADDGNDR 32  /* include a gender */
 
 /* number of turns it takes for vault guard to show up */
 #define VAULT_GUARD_TIME 30
@@ -316,6 +316,7 @@ struct _create_particular_data {
     int which;
     int fem;        /* -1, MALE, FEMALE, NEUTRAL */
     int genderconf;    /* conflicting gender */
+    int worm_segs;
     char monclass;
     boolean randmonst;
     boolean maketame, makepeaceful, makehostile;
@@ -472,6 +473,7 @@ struct entity {
 struct enum_dump {
     int val;
     const char *nm;
+    const char *comment;
 };
 
 /*
@@ -709,6 +711,15 @@ enum nhcb_calls {
     NUM_NHCB
 };
 
+/* NetHack's own permissions while the player's are temporarily in use */
+struct nh_privs {
+    boolean dropped; /* TRUE if there is something to regain */
+#ifdef UNIX
+    uid_t uid;
+    gid_t gid;
+#endif
+};
+
 #define NHUUIDSZ 37
 
 struct plinemsg_type {
@@ -724,6 +735,14 @@ struct plinemsg_type {
 #define MSGTYP_STOP     3
 /* bitmask for callers of hide_unhide_msgtypes() */
 #define MSGTYP_MASK_REP_SHOW ((1 << MSGTYP_NOREP) | (1 << MSGTYP_NOSHOW))
+
+enum mon_terrain_effects {
+    no_terrain_effects = 0x00000000,
+    /* these bit values must be beyond the MON_ ranges in monst.h
+       since they get set on mon->mstate */
+    nonflyer_vs_liquid  = 0x10000000,
+    candrown_vs_liquid = 0x20000000,
+};
 
 /* polyself flags */
 enum polyself_flags {
@@ -797,6 +816,7 @@ struct sinfo {
     int in_role_selection;      /* role/race/&c selection menus in progress */
     int in_getlin;              /* inside interface getlin routine */
     int in_sanity_check;        /* for impossible() during sanity checking */
+    int in_idlecheckpoint;      /* an input timeout has triggered idlecheckpoint */
     int config_error_ready;     /* config_error_add is ready, available */
     int beyond_savefile_load;   /* set when past savefile loading */
     int savefile_completed;     /* savefile has completed writing */
@@ -819,6 +839,14 @@ struct sinfo {
     volatile int resize_pending; /* set by signal handler */
     volatile int getting_char;  /* referenced during signal handling */
 #endif
+};
+
+/* structure for current 'level_status'; not saved and restored */
+struct levelstatus {
+    int making;                 /* makelevel has begun */
+    int loading;                /* level loading has begun */
+    int shkready;               /* shops ready */
+    int ready;                  /* level is ready */
 };
 
 /* value of program_state.input_state, significant during readchar();
@@ -859,6 +887,13 @@ enum stoning_checks {
     st_petrifies = 0x4,  /* does the corpse petrify on touch? */
     st_resists   = 0x8,  /* do you have stoning resistance? */
     st_all = (st_gloves | st_corpse | st_petrifies | st_resists)
+};
+
+enum toss_types {
+    no_toss,
+    hand_tossed_obj,
+    hand_tossed_ammo,
+    launcher_fired_ammo,
 };
 
 struct throw_and_return_weapon {
@@ -939,6 +974,21 @@ struct autopickup_exception {
     struct autopickup_exception *next;
 };
 
+enum pseudoobj_indices {
+    pseudo_nothing,
+    pseudo_hands,
+    pseudo_terrain,
+    pseudo_failedwish,
+    pseudo_failedterrain,
+    pseudo_max
+};
+#define Is_pseudoobj(o) \
+    ((o) == &pseudoobj[pseudo_nothing]           \
+     || (o) == &pseudoobj[pseudo_hands]          \
+     || (o) == &pseudoobj[pseudo_terrain]        \
+     || (o) == &pseudoobj[pseudo_failedwish]     \
+     || (o) == &pseudoobj[pseudo_failedterrain])
+
 /* at most one of `door' and `box' should be non-null at any given time */
 struct xlock_s {
     struct rm *door;
@@ -961,15 +1011,11 @@ struct xlock_s {
 #define FREEING      0x04
 #define CONVERTING   0x08
 #define UNCONVERTING 0x10
-#if 0
-/* operations of the various saveXXXchn & co. routines */
-#define perform_bwrite(nhfp) ((nhfp)->mode & (COUNTING | WRITING))
-#define release_data(nhfp) ((nhfp)->mode & FREEING)
-#endif
 
 /* operations of the various saveXXXchn & co. routines */
 #define update_file(nhfp) ((nhfp)->mode & (COUNTING | WRITING))
 #define release_data(nhfp) ((nhfp)->mode & FREEING)
+#define freeing_only(nhfp) ((nhfp)->mode == FREEING)
 
 enum saveformats {
     invalid = 0,
@@ -1233,7 +1279,7 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
  * need to retain the dmg value beyond that call scope.
  * Take care to ensure it doesn't get used more than once in other instances.
  */
-#define Maybe_Half_Phys(dmg) \
+#define Maybe_Adjust_Phys(dmg, otyp) \
     ((Half_physical_damage) ? (((dmg) + 1) / 2) : (dmg))
 
 /* flags for special ggetobj status returns */
@@ -1401,9 +1447,10 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define HEALTHY_TIN (-3)
 
 /* Corpse aging */
-#define TAINT_AGE (50L)        /* age when corpses go bad */
+#define INEDIBLE_AGE  (50L)    /* age when corpse becomes unsafe to eat */
+#define TAINT_AGE    (100L)    /* age when corpse becomes tainted */
+#define ROT_AGE      (250L)    /* age when corpse rots away */
 #define TROLL_REVIVE_CHANCE 37 /* 1/37 chance for 50 turns ~ 75% chance */
-#define ROT_AGE (250L)         /* age when corpses rot away */
 
 /* Some misc definitions */
 #define POTION_OCCUPANT_CHANCE(n) (13 + 2 * (n))
@@ -1419,6 +1466,9 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define MENU_COMBINATION 1
 #define MENU_FULL 2
 #define MENU_PARTIAL 3
+
+/* sizeof YYYYMMDDHHMMSS */
+#define NHDATELEN 14
 
 /* flags to control teleds() */
 #define TELEDS_NO_FLAGS   0
@@ -1556,8 +1606,10 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define DEVTEAM_EMAIL "devteam@nethack.org"
 #define DEVTEAM_URL "https://www.nethack.org/"
 
+#ifndef __cplusplus
 #if !defined(CROSSCOMPILE) || defined(CROSSCOMPILE_TARGET)
 #include "nhlua.h"
+#endif
 #endif
 
 #if !defined(RECOVER_C)

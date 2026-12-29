@@ -1,4 +1,4 @@
-/* NetHack 5.0	hacklib.h	$NHDT-Date: 1725653010 2024/09/06 20:03:30 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.0 $ */
+/* $NHDT-Header: NetHack 5.0 hacklib.h 2026/06/20_22:26:43 NetHack-5.0:1.7 $ */
 /* Copyright (c) Steve Creps, 1988.                               */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -39,6 +39,7 @@ extern char *stripchars(char *, const char *,
                                             const char *) NONNULL NONNULLPTRS;
 extern char *stripdigits(char *) NONNULL NONNULLARG1;
 extern char *strsubst(char *, const char *, const char *) NONNULL NONNULLPTRS;
+extern char *strsubsti(char *, const char *, const char *) NONNULL NONNULLPTRS;
 extern int strNsubst(char *, const char *, const char *, int) NONNULLPTRS;
 extern const char *findword(const char *, const char *, int,
                                                          boolean) NONNULLARG2;
@@ -49,6 +50,7 @@ extern int distmin(coordxy, coordxy, coordxy, coordxy);
 extern int dist2(coordxy, coordxy, coordxy, coordxy);
 extern int isqrt(int);
 extern boolean online2(coordxy, coordxy, coordxy, coordxy);
+extern boolean is_in_usignarr(unsigned, unsigned *, int) NONNULLARG2;
 #ifndef STRNCMPI
 extern int strncmpi(const char *, const char *, int) NONNULLPTRS;
 #endif

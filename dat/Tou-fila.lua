@@ -1,4 +1,4 @@
--- NetHack Tourist Tou-fila.lua	$NHDT-Date: 1652196014 2022/05/10 15:20:14 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.2 $
+-- $NHDT-Header: NetHack 5.0 Tou-fila.lua 2026/06/20_22:34:34 NetHack-5.0:1.6 $
 --	Copyright (c) 1989 by Jean-Christophe Collet
 --	Copyright (c) 1991,92 by M. Stephenson, P. Winner
 -- NetHack may be freely redistributed.  See license for details.
@@ -33,3 +33,13 @@ des.monster({ id = "soldier", peaceful = 0 })
 des.monster({ id = "soldier", peaceful = 0 })
 des.monster({ class = "H", peaceful = 0 })
 des.monster({ class = "C", peaceful = 0 })
+-- Ankh-Morpork citizens
+des.monster({ id = "dwarf", peaceful = 1})
+if percent(50) then
+	des.monster({ id = "dwarf", peaceful = 1})
+	des.monster({ id = "dwarf", peaceful = 1})
+end;
+if percent(50) then
+	des.monster({ id = "rock troll", peaceful = 1})
+	des.monster({ id = "rock troll", peaceful = 1})
+end;

@@ -1,6 +1,9 @@
-/* xpm2iff_host.c - host-side .xpm -> Amiga BMAP IFF converter.
+/*
+ * $NHDT-Header: NetHack 5.0 xpm2iff_host.c 2026/05/12_13:18:44 NetHack-5.0:1.1 $
  * Copyright (c) 2026 by Ingo Paschke.
  * NetHack may be freely redistributed.  See license for details.
+ *
+ * xpm2iff_host.c - host-side .xpm -> Amiga BMAP IFF converter.
  *
  * Adapted from sys/amiga/xpm2iff.c, Copyright (c) 1995 by Gregg Wonderly.
  * Rewritten for host-side cross-compilation using POSIX file I/O with
@@ -62,12 +65,13 @@ xpmgetline(void)
     /* strip trailing <",> and whitespace */
     for (bp = xbuf; *bp; bp++)
         ;
-    bp--;
-    while (isspace((unsigned char)*bp))
+    if (bp > xbuf)
         bp--;
-    if (*bp == ',')
+    while (bp > xbuf && isspace((unsigned char)*bp))
         bp--;
-    if (*bp == '"')
+    if (bp > xbuf && *bp == ',')
+        bp--;
+    if (bp > xbuf && *bp == '"')
         bp--;
     bp++;
     *bp = '\0';
@@ -209,10 +213,19 @@ main(int argc, char **argv)
         return 1;
     }
 
+    if (XpmScreen.Colors < 1 || XpmScreen.Colors > 256) {
+        fprintf(stderr,
+                "xpm2iff_host: unsupported color count %d\n",
+                XpmScreen.Colors);
+        return 1;
+    }
+
     /* nplanes = ceil(log2(Colors)) */
     nplanes = 0;
     i = XpmScreen.Colors - 1;
     while (i > 0) { nplanes++; i >>= 1; }
+    if (nplanes == 0)
+        nplanes = 1;
 
     colors = 1 << nplanes;
 

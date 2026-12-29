@@ -1,4 +1,7 @@
-/* NetHack 5.0  ppmwrite.c	$NHDT-Date: 1596498336 2020/08/03 23:45:36 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.7 $ */
+/* $NHDT-Header: NetHack 5.0 ppmwrite.c 2026/06/20_22:26:43 NetHack-5.0:1.13 $ */
+/* Copyright (c) Sean Hunt 2015. */
+/* NetHack may be freely redistributed.  See license for details.  */
+
 /* this produces a raw ppm file, with a 15-character header of
  * "P6 3-digit-width 3-digit-height 255\n"
  */

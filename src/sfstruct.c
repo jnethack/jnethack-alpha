@@ -1,4 +1,4 @@
-/* NetHack 5.0	sfstruct.c	$NHDT-Date: 1606765215 2020/11/30 19:40:15 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.4 $ */
+/* $NHDT-Header: NetHack 5.0 sfstruct.c 2026/06/20_16:31:06 NetHack-5.0:1.33 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2025. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -194,7 +194,6 @@ struct sf_structlevel_procs historical_sfo_procs = {
         historical_sfo_version_info,
         historical_sfo_you,
         historical_sfo_any,
-
         historical_sfo_aligntyp,
         historical_sfo_boolean,
         historical_sfo_coordxy,
@@ -219,6 +218,10 @@ struct sf_structlevel_procs historical_sfo_procs = {
         historical_sfo_xint8,
         historical_sfo_char,
         historical_sfo_bitfield,
+#ifdef DEMO_UPLIFTS
+        historical_sfo_mystruct,
+        historical_sfo_mystruct_rev0,
+#endif
     }
 };
 
@@ -295,6 +298,10 @@ struct sf_structlevel_procs historical_sfi_procs = {
         historical_sfi_xint8,
         historical_sfi_char,
         historical_sfi_bitfield,
+#ifdef DEMO_UPLIFTS
+        historical_sfi_mystruct,
+        historical_sfi_mystruct_rev0,
+#endif
     }
 };
 
@@ -313,7 +320,7 @@ static long floc = 0L;
 
 staticfn int getidx(int, int);
 
-#if defined(UNIX) || defined(WIN32)
+#if defined(UNIX) || defined(WIN32) || defined(SFSTRUCT_BUFFERING)
 #define USE_BUFFERING
 #endif
 
@@ -322,6 +329,9 @@ struct restore_info restoreinfo = {
 };
 
 #define MAXFD 5
+#ifdef SFSTRUCT_BUFFERING
+#define BWBUFSZ 16384
+#endif
 enum {NOFLG = 0, NOSLOT = 1};
 static int bw_sticky[MAXFD] = {-1,-1,-1,-1,-1};
 static int bw_buffered[MAXFD] = {0,0,0,0,0};
@@ -422,8 +432,13 @@ bufon(int fd)
         if (bw_buffered[idx])
             panic("buffering already enabled");
         if (!bw_FILE[idx]) {
-            if ((bw_FILE[idx] = fdopen(fd, "w")) == 0)
+            /* "b": MiNTlib defaults stdio to text mode (LF -> CRLF) */
+            if ((bw_FILE[idx] = fdopen(fd, "wb")) == 0)
                 panic("buffering of file %d failed", fd);
+#ifdef SFSTRUCT_BUFFERING
+            (void) setvbuf(bw_FILE[idx], (char *) 0, _IOFBF,
+                           (size_t) BWBUFSZ);
+#endif
         }
         bw_buffered[idx] = (bw_FILE[idx] != 0);
 #else
@@ -500,7 +515,7 @@ bwrite(int fd, const genericptr_t loc, unsigned num)
     if (fd >= 0 && fd < SIZE(ofp)) {
         if (!ofp[fd]) {
             Snprintf(ofnamebuf, sizeof ofnamebuf, "bwrite_%02d.log", fd);
-            ofp[fd] = fopen(ofnamebuf, "w");
+            ofp[fd] = fopen_userfile(ofnamebuf, "w");
         }
         if (ofp[fd]) {
             fprintf(ofp[fd], "%08ld, %08ld, %d\n", ocnt,
@@ -553,7 +568,7 @@ mread(int fd, genericptr_t buf, unsigned len)
     if (fd >= 0 && fd < 9) {
         if (!ifp[fd]) {
             Snprintf(ifnamebuf, sizeof ifnamebuf, "mread_%02d.log", fd);
-            ifp[fd] = fopen(ifnamebuf, "w");
+            ifp[fd] = fopen_userfile(ifnamebuf, "w");
         }
         if (ifp[fd]) {
             fprintf(ifp[fd], "%08ld, %08ld, %d\n", icnt,

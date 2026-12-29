@@ -1,3 +1,7 @@
+# $NHDT-Header: NetHack 5.0 nethack.cnf 2026/09/30_14:47:34 NetHack-5.0:1.7 $
+# Copyright (c) Ingo Paschke 2026
+# NetHack may be freely redistributed.  See license for details.
+#
 # NetHack 5.0 Amiga Configuration
 #
 # For a full list of options, see the opthelp file or press '?'
@@ -5,7 +9,10 @@
 
 # *** DISPLAY MODE ***
 #
-# Tile mode (graphical tiles, recommended):
+# Tile mode (graphical tiles, recommended).  Needs >=384 KB free chip
+# RAM and a display mode that can open at 4 bitplanes (16 colours); on
+# machines that can't, NetHack will automatically fall back to text
+# mode at startup.
 OPTIONS=windowtype:amiv
 #
 # Text mode (uses hack.font line-drawing characters):
@@ -17,6 +24,23 @@ OPTIONS=time,showexp,lit_corridor
 OPTIONS=boulder:0
 OPTIONS=autopickup,pickup_types:$"=/!?+
 OPTIONS=catname:Kaori
+# Numpad for movement; '5' is the run prefix, ALT+5 the rush prefix.
+OPTIONS=number_pad:1
+
+# *** STATUS HILITES ***
+# Colour-code status fields; see the Guidebook for the full rule syntax.
+OPTIONS=statushilites:10
+OPTIONS=hitpointbar
+OPTIONS=hilite_status:hitpoints/100%/gray/<100%/green/<66%/yellow/<50%/orange/<33%/red&bold
+OPTIONS=hilite_status:power/100%/gray/<100%/green/<50%/yellow/<33%/red
+OPTIONS=hilite_status:gold/up/yellow/down/brown
+OPTIONS=hilite_status:experience-level/changed/white&inverse
+OPTIONS=hilite_status:armor-class/down/green/up/red
+OPTIONS=hilite_status:hunger/satiated/yellow/hungry/orange/weak/red&bold/fainting/red&inverse
+OPTIONS=hilite_status:carrying-capacity/burdened/yellow/stressed/orange/strained/red&bold
+OPTIONS=hilite_status:condition/major_troubles/red&inverse
+OPTIONS=hilite_status:condition/minor_troubles/yellow
+OPTIONS=hilite_status:condition/movement/cyan
 
 # *** MENU COLORS ***
 # Colour-code inventory items by BUC status and value.
@@ -42,3 +66,17 @@ MENUCOLOR="gray dragon scale"=cyan
 MENUCOLOR="speed boots"=magenta
 MENUCOLOR="luckstone"=green
 MENUCOLOR="unicorn horn"=green
+
+# *** FILE LOCATIONS ***
+# NetHack: is auto-assigned to the directory the binary was launched
+# from, so all game files default there.  Uncomment any of these to
+# relocate part of the game state to a different volume or subdir.
+#
+#HACKDIR=NetHack:
+#LEVELDIR=NetHack:
+#SAVEDIR=NetHack:save/
+#BONESDIR=NetHack:bones/
+#DATADIR=NetHack:
+#SCOREDIR=NetHack:
+#LOCKDIR=NetHack:
+#CONFIGDIR=NetHack:

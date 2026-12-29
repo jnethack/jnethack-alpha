@@ -1,4 +1,4 @@
-/* NetHack 5.0	mhstatus.c	$NHDT-Date: 1596498360 2020/08/03 23:46:00 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.35 $ */
+/* $NHDT-Header: NetHack 5.0 mhstatus.c 2026/06/20_22:26:43 NetHack-5.0:1.47 $ */
 /* Copyright (C) 2001 by Alex Kompel */
 /* NetHack may be freely redistributed.  See license for details. */
 

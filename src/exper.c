@@ -1,4 +1,4 @@
-/* NetHack 5.0	exper.c	$NHDT-Date: 1706133782 2024/01/24 22:03:02 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.62 $ */
+/* $NHDT-Header: NetHack 5.0 exper.c 2026/10/05_23:22:41 NetHack-5.0:1.74 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2007. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -319,7 +319,7 @@ pluslvl(
     if (Upolyd) {
         hpinc = monhp_per_lvl(&gy.youmonst);
         u.mh += hpinc;
-        setuhpmax(u.mhmax, FALSE); /* acts as setmhmax() when Upolyd */
+        setuhpmax(u.mhmax + hpinc, FALSE); /* acts as setmhmax() */
     }
     hpinc = newhp();
     u.uhp += hpinc;

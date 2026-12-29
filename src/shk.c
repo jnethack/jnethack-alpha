@@ -1,4 +1,4 @@
-/* NetHack 5.0	shk.c	$NHDT-Date: 1736516428 2025/01/10 05:40:28 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.306 $ */
+/* $NHDT-Header: NetHack 5.0 shk.c 2026/10/18_12:54:26 NetHack-5.0:1.329 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -68,8 +68,9 @@ staticfn void pacify_shk(struct monst *, boolean);
 staticfn struct bill_x *onbill(struct obj *, struct monst *, boolean);
 staticfn struct monst *next_shkp(struct monst *, boolean);
 staticfn long shop_debt(struct eshk *);
-staticfn char *shk_owns(char *, struct obj *);
+staticfn char *shk_owns(char *, struct obj *, boolean);
 staticfn char *mon_owns(char *, struct obj *);
+staticfn void remove_ushop(char);
 staticfn void clear_unpaid_obj(struct monst *, struct obj *);
 staticfn void clear_unpaid(struct monst *, struct obj *);
 staticfn void clear_no_charge_obj(struct monst *, struct obj *);
@@ -230,6 +231,19 @@ next_shkp(struct monst *shkp, boolean withbill)
     return shkp;
 }
 
+/* Remove one shop room number from the hero's shop list. */
+staticfn void
+remove_ushop(char shoproom)
+{
+    char *p = strchr(u.ushops, shoproom);
+
+    if (p) {
+        do {
+            *p = *(p + 1);
+        } while (*++p);
+    }
+}
+
 /* called in mon.c */
 void
 shkgone(struct monst *mtmp)
@@ -237,7 +251,6 @@ shkgone(struct monst *mtmp)
     struct eshk *eshk = ESHK(mtmp);
     struct mkroom *sroom = &svr.rooms[eshk->shoproom - ROOMOFFSET];
     struct obj *otmp;
-    char *p;
     int sx, sy;
 
     /* [BUG: some of this should be done on the shop level */
@@ -257,13 +270,10 @@ shkgone(struct monst *mtmp)
 
         /* Make sure bill is set only when the
            dead shk is the resident shk. */
-        if ((p = strchr(u.ushops, eshk->shoproom)) != 0) {
+        if (strchr(u.ushops, eshk->shoproom) != 0) {
             setpaid(mtmp);
             eshk->bill_p = (struct bill_x *) 0;
-            /* remove eshk->shoproom from u.ushops */
-            do {
-                *p = *(p + 1);
-            } while (*++p);
+            remove_ushop(eshk->shoproom);
         }
     }
 }
@@ -765,7 +775,7 @@ u_entered_shop(char *enterstring)
                 != in_rooms(u.ux0, u.uy0, SHOPBASE)))
             deserted_shop(enterstring);
         Strcpy(empty_shops, u.ushops);
-        u.ushops[0] = '\0';
+        remove_ushop(*enterstring);
         return;
     }
 
@@ -777,7 +787,7 @@ u_entered_shop(char *enterstring)
         if (!strchr(empty_shops, *enterstring))
             deserted_shop(enterstring);
         Strcpy(empty_shops, u.ushops);
-        u.ushops[0] = '\0';
+        remove_ushop(*enterstring);
         return;
     }
     record_achievement(ACH_SHOP);
@@ -1074,6 +1084,26 @@ shop_keeper(char rmno)
             /* not sure if this is appropriate, because it does nothing to
                correct the underlying svr.rooms[].resident issue but... */
             return (struct monst *) 0;
+        }
+    } else {
+        /* NetHackJP / Upstream bugfix:
+         * Only flag an untrustworthy null shkp if this is actually a shop room
+         * (rmno >= ROOMOFFSET && svr.rooms[rmno - ROOMOFFSET].rtype >= SHOPBASE).
+         * Outside of shops or in non-shop rooms, a null shkp is completely normal.
+         */
+        if (!level_status.shkready
+            && rmno >= ROOMOFFSET
+            && svr.rooms[rmno - ROOMOFFSET].rtype >= SHOPBASE) {
+            int hmm UNUSED = 1;
+#if (NH_DEVEL_STATUS != NH_STATUS_RELEASED \
+     && NH_DEVEL_STATUS != NH_STATUS_POSTRELEASE)
+         if (wizard && !gw.whitelist_shk)
+            impossible("debug: untrustworthy null shkp; level_status.shkready"
+                        " is FALSE (%d, %d, %d, %d)",
+                        level_status.making, level_status.loading,
+                        level_status.shkready, level_status.ready);
+#endif
+            nhUse(hmm);
         }
     }
     return shkp;
@@ -1675,7 +1705,8 @@ menu_pick_pay_items(
     menu_item *pick_list = (menu_item *) 0;
     char *p, buf[BUFSZ];
     long amt, largest_amt, save_quan;
-    int i, j, n, amt_width;
+    int i, j, n, amt_width, tmpglyph;
+    glyph_info tmpglyphinfo;
 
     any = cg.zeroany;
     win = create_nhwindow(NHW_MENU);
@@ -1716,7 +1747,9 @@ menu_pick_pay_items(
            isn't hallucinating; also, that would mess up the alignment */
         Snprintf(buf, sizeof buf, "%*ld Zm, %s", amt_width, amt, p);
         any.a_int = i + 1; /* +1: avoid 0 */
-        add_menu(win, &nul_glyphinfo, &any, 0, 0, ATR_NONE, NO_COLOR, buf,
+        tmpglyph = obj_to_glyph(otmp, rn2_on_display_rng);
+        map_glyphinfo(0, 0, tmpglyph, 0U, &tmpglyphinfo);
+        add_menu(win, &tmpglyphinfo, &any, 0, 0, ATR_NONE, NO_COLOR, buf,
                  MENU_ITEMFLAGS_NONE);
     }
 
@@ -2032,6 +2065,12 @@ dopay(void)
         nhUse(ibill);
     }
     return paid ? ECMD_TIME : ECMD_OK;
+}
+
+const char *
+says(void)
+{
+    return Deaf ? "signs" : "says";
 }
 
 /* for menustyle=Traditional, choose between paying for everything (by
@@ -3243,7 +3282,7 @@ alter_cost(
     struct monst *shkp;
     long new_price;
 
-    for (shkp = next_shkp(fmon, TRUE); shkp; shkp = next_shkp(shkp, TRUE))
+    for (shkp = next_shkp(fmon, TRUE); shkp; shkp = next_shkp(shkp->nmon, TRUE))
         if ((bp = onbill(obj, shkp, TRUE)) != 0) {
             new_price = !amt ? get_cost(obj, shkp) : (amt < 0L) ? -amt : amt;
             if (new_price > bp->price || amt < 0L) {
@@ -3380,6 +3419,13 @@ add_to_billobjs(struct obj *obj)
     obj->in_use = 0;
     /* ... same for bypass by destroy_items */
     obj->bypass = 0;
+    /* bill objects are never worn; catch any path which fails to clear
+       the worn mask before the object ends up here */
+    if (obj->owornmask) {
+        impossible("add_to_billobjs: worn obj (%d: 0x%08lx)", obj->otyp,
+                   obj->owornmask);
+        obj->owornmask = 0L;
+    }
 }
 
 /* recursive billing of objects within containers. */
@@ -3673,6 +3719,7 @@ sub_one_frombill(struct obj *obj, struct monst *shkp)
             otmp->oextra = (struct oextra *) 0;
             bp->bo_id = otmp->o_id = next_ident(); /* svc.context.ident++ */
             otmp->where = OBJ_FREE;
+            otmp->owornmask = 0L;
             otmp->quan = (bp->bquan -= obj->quan);
             otmp->owt = 0; /* superfluous */
             bp->useup = TRUE;
@@ -5868,7 +5915,23 @@ shk_your(char *buf, struct obj *obj)
         return buf; /* skip ownership prefix and space: "Medusa's corpse" */
     else if (chk_pm && the_unique_pm(&mons[obj->corpsenm]))
         Strcpy(buf, "the"); /* override ownership: "the Oracle's corpse" */
-    else if (!shk_owns(buf, obj) && !mon_owns(buf, obj))
+    else if (!shk_owns(buf, obj, FALSE) && !mon_owns(buf, obj))
+        Strcpy(buf, the_your[carried(obj) ? 1 : 0]);
+    return strcat(buf, " ");
+}
+
+/* "your " or "My " (note the trailing space) */
+char *
+my_your(char *buf, struct obj *obj)
+{
+    boolean chk_pm = obj->otyp == CORPSE && ismnum(obj->corpsenm);
+
+    buf[0] = '\0';
+    if (chk_pm && type_is_pname(&mons[obj->corpsenm]))
+        return buf; /* skip ownership prefix and space: "Medusa's corpse" */
+    else if (chk_pm && the_unique_pm(&mons[obj->corpsenm]))
+        Strcpy(buf, "the"); /* override ownership: "the Oracle's corpse" */
+    else if (!shk_owns(buf, obj, TRUE) && !mon_owns(buf, obj))
         Strcpy(buf, the_your[carried(obj) ? 1 : 0]);
     return strcat(buf, " ");
 }
@@ -5882,7 +5945,7 @@ Shk_Your(char *buf, struct obj *obj)
 }
 
 staticfn char *
-shk_owns(char *buf, struct obj *obj)
+shk_owns(char *buf, struct obj *obj, boolean use_my)
 {
     struct monst *shkp;
     coordxy x, y;
@@ -5891,7 +5954,9 @@ shk_owns(char *buf, struct obj *obj)
         && (obj->unpaid || (obj->where == OBJ_FLOOR && !obj->no_charge
                             && costly_spot(x, y)))) {
         shkp = shop_keeper(inside_shop(x, y));
-        return strcpy(buf, shkp ? s_suffix(shkname(shkp)) : the_your[0]);
+        return strcpy(buf, (shkp && use_my) ? "my"
+                           : shkp           ? s_suffix(shkname(shkp))
+                                            : the_your[0]);
     }
     return (char *) 0;
 }

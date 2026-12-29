@@ -1,4 +1,6 @@
-5
-Please see "git log DEVEL" for previous changes.
-Make documentation of nhgitset.pl easier to find and
-find out about.
+9
+second bugfix for 7
+8
+bugfix for 7
+7
+Add support for PREFIX-Header to nhsub and NHsubst

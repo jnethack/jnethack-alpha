@@ -1,4 +1,4 @@
-! $NHDT-Date: 1750598195 2025/06/22 05:16:35 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.27 $
+! $NHDT-Header: NetHack 5.0 NetHack.ad 2025/06/22_05:16:35 NetHack-5.0:1.35 $
 ! Copyright (c) 2017 by Pasi Kallinen
 ! NetHack may be freely redistributed.  See license for details.
 
@@ -26,6 +26,18 @@ NetHack*menu*font:         NETHACK_FONT
 NetHack*tombstone*font:    NETHACK_FONT
 NetHack*text*rip*font:     -*-times-medium-r-*-*-12-*-*-*-*-*-*-*
 NetHack*text*borderWidth:  0
+
+! Vector font to be used if Xft support is enabled
+! These correspond to the .nethackrc settings font_map, font_menu,
+! font_message, font_status and font_text
+NetHack.font_map:     mono-10
+NetHack.font_menu:    sans-10
+NetHack.font_message: sans-10
+NetHack.font_status:  sans-10
+NetHack.font_text:    mono-10
+
+! No .nethackrc setting for this, but it gets the right size
+NetHack.font_rip:     sans-9
 
 ! tile_file names a file containing full-color tiles for the map.
 ! If you use a 100dpi (or greater) monitor you may wish to double the

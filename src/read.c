@@ -1,4 +1,4 @@
-/* NetHack 5.0	read.c	$NHDT-Date: 1762577372 2025/11/07 20:49:32 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.323 $ */
+/* $NHDT-Header: NetHack 5.0 read.c 2026/07/04_18:17:43 NetHack-5.0:1.337 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -180,6 +180,7 @@ tshirt_text(struct obj *tshirt, char *buf)
            from book series _A_Song_of_Ice_and_Fire_ by George R.R. Martin,
            TV show "Game of Thrones" (probably an actual T-shirt too...) */
         "/Valar morghulis/ -- /Valar dohaeris/",
+        "Asidonhopo once said: the namesake of my enemy is my enemy",
     };
 
     Strcpy(buf, shirt_msgs[tshirt->o_id % SIZE(shirt_msgs)]);
@@ -811,7 +812,10 @@ recharge(struct obj *obj, int curse_bless)
                 Ring_gone(obj);
             s = rnd(3 * abs(obj->spe)); /* amount of damage */
             useup(obj), obj = 0;
-            losehp(Maybe_Half_Phys(s), "exploding ring", KILLED_BY_AN);
+            /* STRANGE_OBJECT because you are hit by the explosion,
+               not by the ring */
+            losehp(Maybe_Adjust_Phys(s, STRANGE_OBJECT), "exploding ring",
+                   KILLED_BY_AN);
         } else {
             long mask = is_on ? (obj == uleft ? LEFT_RING : RIGHT_RING) : 0L;
 
@@ -2334,7 +2338,8 @@ drop_boulder_on_player(
         newsym(u.ux, u.uy);
     }
     if (dmg)
-        losehp(Maybe_Half_Phys(dmg), "scroll of earth", KILLED_BY_AN);
+        losehp(Maybe_Adjust_Phys(dmg, otmp2->otyp), "scroll of earth",
+               KILLED_BY_AN);
 }
 
 boolean
@@ -2450,7 +2455,8 @@ wand_explode(struct obj *obj, int chg /* recharging */)
     dmg = d(n, k);
     obj->in_use = TRUE; /* in case losehp() is fatal (or --More--^C) */
     pline("%s %s explodes!", Yname2(obj), expl);
-    losehp(Maybe_Half_Phys(dmg), "exploding wand", KILLED_BY_AN);
+    losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), "exploding wand",
+           KILLED_BY_AN);
     useup(obj);
     /* obscure side-effect */
     exercise(A_STR, FALSE);
@@ -3139,25 +3145,33 @@ create_particular_parse(
     struct _create_particular_data *d)
 {
     int gender_name_var = NEUTRAL;
+    int initquan = 1 + ((gm.multi > 0) ? (int) gm.multi : 0);
     char *bufp = str;
     char *tmpp;
 
-    d->quan = 1 + ((gm.multi > 0) ? (int) gm.multi : 0);
+    d->quan = initquan;
     d->monclass = MAXMCLASSES;
     d->which = gu.urole.mnum; /* an arbitrary index into mons[] */
     d->fem = -1;     /* gender not specified */
     d->genderconf = -1;  /* no confusion on which gender to assign */
+    d->worm_segs = 0;
     d->randmonst = FALSE;
     d->maketame = d->makepeaceful = d->makehostile = FALSE;
     d->sleeping = d->saddled = d->invisible = d->hidden = FALSE;
 
-    /* quantity */
+    /* quantity, or long worm segments */
     if (digit(*bufp)) {
         d->quan = atoi(bufp);
         while (digit(*bufp))
             bufp++;
         while (*bufp == ' ')
             bufp++;
+        if (*bufp == '-') bufp++;
+        if ((tmpp = strstri(bufp, "segment ")) != 0) {
+            (void) memset(tmpp, ' ', sizeof "segment " - 1);
+            d->worm_segs = d->quan;
+            d->quan = initquan;
+        }
     }
 #define QUAN_LIMIT (ROWNO * (COLNO - 1))
     /* maximum possible quantity is one per cell: (0..ROWNO-1) x (1..COLNO-1)
@@ -3165,6 +3179,7 @@ create_particular_parse(
     if (d->quan < 1 || d->quan > QUAN_LIMIT)
         d->quan = QUAN_LIMIT - monster_census(FALSE);
 #undef QUAN_LIMIT
+
     /* gear -- extremely limited number of possibilities supported */
     if ((tmpp = strstri(bufp, "saddled ")) != 0) {
         d->saddled = TRUE;
@@ -3311,6 +3326,8 @@ create_particular_creation(
         }
         if (d->invisible)
             mmflags |= MM_MINVIS;
+        if (d->which == PM_LONG_WORM && d->worm_segs)
+            mmflags |= MM_NOTAIL;
 
         mtmp = makemon(whichpm, u.ux, u.uy, mmflags);
         if (!mtmp) {
@@ -3321,6 +3338,10 @@ create_particular_creation(
             continue;
         }
         mx = mtmp->mx, my = mtmp->my;
+        if (d->which == PM_LONG_WORM && d->worm_segs) {
+            initworm(mtmp, d->worm_segs);
+            place_worm_tail_randomly(mtmp, mx, my);
+        }
         if (d->maketame) {
             (void) tamedog(mtmp, (struct obj *) 0, FALSE);
         } else if (d->makepeaceful || d->makehostile) {

@@ -1,4 +1,5 @@
-/* NetHack 5.0	windconf.h	$NHDT-Date: 1596498552 2020/08/03 23:49:12 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.89 $ */
+/* $NHDT-Header: NetHack 5.0 windconf.h 2026/10/31_22:59:35 NetHack-5.0:1.138 $ */
+/* Copyright (c) Michael Allison 2026. */
 /* Copyright (c) NetHack PC Development Team 1993, 1994.  */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -39,6 +40,9 @@
 #define IDLECHECKPOINT
 #endif
 
+#define TIMED_DELAY
+
+
 /*
  * -----------------------------------------------------------------
  *  The remaining code shouldn't need modification.
@@ -60,8 +64,12 @@
                              Allow paths to be specified for HACKDIR,       \
                              LEVELDIR, SAVEDIR, BONESDIR, DATADIR,          \
                              SCOREDIR, LOCKDIR, CONFIGDIR, and TROUBLEDIR */
+#define NO_TERMCAP_HEADERS  /* GUI, NO_TERMS (console), pdcurses don't need
+                               the termcap headers */
+#ifdef WIN32CON
 #define NO_TERMS
 #define ASCIIGRAPH
+#endif
 
 #ifdef OPTIONS_USED
 #undef OPTIONS_USED
@@ -98,6 +106,7 @@
 extern void interject_assistance(int, int, genericptr_t, genericptr_t);
 extern void interject(int);
 extern char *windows_exepath(void);
+
 
 /*
  *===============================================
@@ -161,7 +170,7 @@ typedef SSIZE_T ssize_t;
 #endif /* _MSC_VER */
 
 /* The following is needed for prototypes of certain functions */
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || defined(__GNUC__)
 #include <process.h> /* Provides prototypes of exit(), spawn()      */
 #endif
 
@@ -293,5 +302,9 @@ extern boolean file_newer(const char *, const char *);
 extern void nt_assert_failed(const char *, const char *, int);
 #define nhassert(expression) (void)((!!(expression)) || \
         (nt_assert_failed(#expression, __FILE__, __LINE__), 0))
+#ifdef WIN32CON
+extern int wincon_rawprint_behavior;
+extern void set_wincon_rawprint_behavior(int);
+#endif
 
 #endif /* WINDCONF_H */

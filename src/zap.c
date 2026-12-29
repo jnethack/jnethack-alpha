@@ -1,4 +1,4 @@
-/* NetHack 5.0	zap.c	$NHDT-Date: 1770949988 2026/02/12 18:33:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.584 $ */
+/* $NHDT-Header: NetHack 5.0 zap.c 2026/06/20_16:31:15 NetHack-5.0:1.601 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -41,6 +41,8 @@ staticfn boolean destroyable(struct obj *, int);
 
 staticfn void wishcmdassist(int);
 staticfn void wish_history_menu(char *);
+staticfn void tally_wish(char *, struct obj *,
+                         long oldwishconduct[3]) NONNULLARG1;
 
 #define ZT_MAGIC_MISSILE (AD_MAGM - 1)
 #define ZT_FIRE (AD_FIRE - 1)
@@ -164,6 +166,8 @@ bhitm(struct monst *mtmp, struct obj *otmp)
     boolean reveal_invis = FALSE, learn_it = FALSE;
     boolean dbldam = Role_if(PM_KNIGHT) && u.uhave.questart;
     boolean skilled_spell, helpful_gesture = FALSE;
+    /* dozap() tracks the wand being zapped through gc.current_wand */
+    boolean tracked = (otmp == gc.current_wand);
     int dmg, otyp = otmp->otyp; /* otmp is not NULL */
     const char *zap_type_text = "spell";
     struct obj *obj;
@@ -556,6 +560,10 @@ bhitm(struct monst *mtmp, struct obj *otmp)
         if (mtmp->isshk && !*u.ushops)
             hot_pursuit(mtmp);
     }
+    /* angering a temple priest brings down his god's lightning, which
+       might have destroyed the wand */
+    if (tracked && !gc.current_wand)
+        learn_it = FALSE;
     /* note: gb.bhitpos won't be set if swallowed, but that's okay since
      * reveal_invis will be false.  We can't use mtmp->mx, my since it
      * might be an invisible worm hit on the tail.
@@ -617,7 +625,7 @@ probe_objchain(struct obj *otmp)
             otmp->lknown = 1;
             if (!SchroedingersBox(otmp))
                 otmp->cknown = 1;
-        } else if (otmp->otyp == TIN)
+        } else if (otmp->otyp == TIN || otmp->otyp == EGG)
             otmp->known = 1;
     }
 }
@@ -892,6 +900,10 @@ revive(struct obj *corpse, boolean by_hero)
     mmflags_nht mmflags = NO_MINVENT | MM_NOWAIT | MM_NOMSG;
     int montype, cgend, container_nesting = 0;
     boolean is_zomb;
+    /* normally use the name on the corpse object, but don't if drawing a
+     * player's ghost back into its body, in which case use the ghost's
+     * (player's) name */
+    boolean use_corpse_name = TRUE;
 
     if (corpse->otyp != CORPSE) {
         impossible("Attempting to revive %s?", xname(corpse));
@@ -1085,6 +1097,16 @@ revive(struct obj *corpse, boolean by_hero)
                     mtmp->mtame = ghost->mtame;
                 }
             }
+            /* copy over ghost's name and struct ebones to newly revived "hero";
+             * has_mgivenname should always be true because there are guards
+             * against renaming a ghost, but check it just to be sure */
+            if (has_mgivenname(ghost)) {
+                mtmp = christen_monst(mtmp, MGIVENNAME(ghost));
+                /* don't let player-provided name of corpse override actual
+                 * name of ex-hero */
+                use_corpse_name = FALSE;
+            }
+            copy_mextra(mtmp, ghost); /* pass on struct ebones */
             /* was ghost, now alive, it's all very confusing */
             mtmp->mconf = 1;
             /* separate ghost monster no longer exists */
@@ -1094,7 +1116,7 @@ revive(struct obj *corpse, boolean by_hero)
     }
 
     /* monster retains its name */
-    if (has_oname(corpse) && !unique_corpstat(mtmp->data))
+    if (use_corpse_name && has_oname(corpse) && !unique_corpstat(mtmp->data))
         mtmp = christen_monst(mtmp, ONAME(corpse));
     /* partially eaten corpse yields wounded monster */
     if (corpse->oeaten)
@@ -2357,7 +2379,7 @@ bhito(struct obj *obj, struct obj *otmp)
                     if (cansee(ox, oy)) {
                         if (canspotmon(mtmp)) {
                             pline("%s is resurrected!",
-                                  upstart(noname_monnam(mtmp, ARTICLE_THE)));
+                                  mtmp->mtame ? YMonnam(mtmp) : Monnam(mtmp));
                             learn_it = by_u ? TRUE : gz.zap_oseen;
                         } else {
                             /* saw corpse but don't see monster: maybe
@@ -2609,7 +2631,8 @@ backfire(struct obj *otmp)
     otmp->in_use = TRUE; /* in case losehp() is fatal */
     pline("%s suddenly explodes!", The(xname(otmp)));
     dmg = d(otmp->spe + 2, 6);
-    losehp(Maybe_Half_Phys(dmg), "exploding wand", KILLED_BY_AN);
+    losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), "exploding wand",
+           KILLED_BY_AN);
     useupall(otmp);
 }
 
@@ -2655,13 +2678,18 @@ dozap(void)
             pline("%s glows and fades.", The(xname(obj)));
         /* make him pay for knowing !NODIR */
     } else if (need_dir && !u.dx && !u.dy && !u.dz) {
-        if ((damage = zapyourself(obj, TRUE)) != 0) {
-            char buf[BUFSZ];
+        char buf[BUFSZ];
 
-            Sprintf(buf, "zapped %sself with %s",
-                    uhim(), killer_xname(obj));
-            losehp(Maybe_Half_Phys(damage), buf, NO_KILLER_PREFIX);
-        }
+        /* the effect might use up the wand, so name it first and track
+           it through current_wand, which dealloc_obj() clears */
+        Sprintf(buf, "zapped %sself with %s", uhim(), killer_xname(obj));
+        gc.current_wand = obj;
+        damage = zapyourself(obj, TRUE);
+        obj = gc.current_wand;
+        gc.current_wand = 0;
+        if (damage)
+            losehp(Maybe_Adjust_Phys(damage, STRANGE_OBJECT), buf,
+                   NO_KILLER_PREFIX);
     } else {
         /*      Are we having fun yet?
          * weffects -> buzz(obj->otyp) -> zhitm (temple priest) ->
@@ -2705,6 +2733,8 @@ int
 zapyourself(struct obj *obj, boolean ordinary)
 {
     boolean learn_it = FALSE;
+    /* dozap() tracks the wand being zapped through gc.current_wand */
+    boolean tracked = (obj == gc.current_wand);
     int damage = 0;
     int orig_dmg = 0; /* for passing to destroy_items() */
 
@@ -3005,6 +3035,10 @@ zapyourself(struct obj *obj, boolean ordinary)
         impossible("zapyourself: object %d used?", obj->otyp);
         break;
     }
+    /* the effect might have used up the wand (dealloc_obj() clears
+       current_wand when it does) */
+    if (tracked && !gc.current_wand)
+        learn_it = FALSE;
     /* if effect was observable then discover the wand type provided
        that the wand itself has been seen */
     if (learn_it)
@@ -3050,7 +3084,7 @@ lightdamage(
         Sprintf(buf, "%s %sself with %s", ordinary ? "zapped" : "blasted",
                 uhim(), how);
         /* might rehumanize(); could be fatal, but only for Unchanging */
-        losehp(Maybe_Half_Phys(dmg), buf, NO_KILLER_PREFIX);
+        losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), buf, NO_KILLER_PREFIX);
     }
     return dmg;
 }
@@ -3312,7 +3346,7 @@ zap_updown(struct obj *obj) /* wand or spell, nonnull */
             pline("A rock is dislodged from the %s and falls on your %s.",
                   ceiling(x, y), body_part(HEAD));
             dmg = rnd(hard_helmet(uarmh) ? 2 : 6);
-            losehp(Maybe_Half_Phys(dmg), "falling rock", KILLED_BY_AN);
+            losehp(Maybe_Adjust_Phys(dmg, ROCK), "falling rock", KILLED_BY_AN);
             if ((otmp = mksobj_at(ROCK, x, y, FALSE, FALSE)) != 0) {
                 (void) xname(otmp); /* set dknown, maybe bknown */
                 stackobj(otmp);
@@ -3432,6 +3466,8 @@ weffects(struct obj *obj)
 {
     int otyp = obj->otyp;
     boolean disclose = FALSE, was_unkn = !objects[otyp].oc_name_known;
+    /* dozap() tracks the wand being zapped through gc.current_wand */
+    boolean tracked = (obj == gc.current_wand);
 
     exercise(A_WIS, TRUE);
     if (u.usteed && (objects[otyp].oc_dir != NODIR) && !u.dx && !u.dy
@@ -3467,6 +3503,10 @@ weffects(struct obj *obj)
             impossible("weffects: unexpected spell or wand");
         disclose = TRUE;
     }
+    /* angering a temple priest brings down his god's lightning, which
+       might have destroyed the wand */
+    if (tracked && !gc.current_wand)
+        disclose = FALSE;
     if (disclose) {
         learnwand(obj);
         if (was_unkn)
@@ -3572,7 +3612,7 @@ miss(const char *str, struct monst *mtmp)
 {
     pline("%s %s %s.", The(str), vtense(str, "miss"),
           ((cansee(gb.bhitpos.x, gb.bhitpos.y) || canspotmon(mtmp))
-           && flags.verbose) ? mon_nam(mtmp) : "it");
+           && flags.verbose) ? ((mtmp->mtame) ? noit_mon_nam(mtmp) : mon_nam(mtmp)) : "it");
 }
 
 staticfn void
@@ -3814,7 +3854,9 @@ zap_map(
  *  is the monster hit (weapon != ZAPPED_WAND), or a null monster pointer.
  *
  *  Thrown and kicked objects (THROWN_WEAPON or KICKED_WEAPON) may be
- *  destroyed and *pobj set to NULL to indicate this.
+ *  destroyed and *pobj set to NULL to indicate this.  So may a zapped
+ *  wand (ZAPPED_WAND), if hitting a temple priest brings down his god's
+ *  lightning.
  *
  *  Check !u.uswallow before calling bhit().
  *  This function reveals the absence of a remembered invisible monster in
@@ -3839,6 +3881,8 @@ bhit(
     boolean shopdoor = FALSE, point_blank = TRUE;
     boolean in_skip = FALSE, allow_skip = FALSE;
     boolean tethered_weapon = FALSE;
+    /* dozap() tracks the wand being zapped through gc.current_wand */
+    boolean tracked = (weapon == ZAPPED_WAND && obj == gc.current_wand);
     int skiprange_start = 0, skiprange_end = 0, skipcount = 0;
     struct obj *was_returning = (iflags.returning_missile == obj) ? obj
                                 : (struct obj *) 0;
@@ -4033,6 +4077,12 @@ bhit(
                     result = mtmp;
                     goto bhit_done;
                 }
+                /* angering a temple priest brings down his god's
+                   lightning, which might have destroyed the wand */
+                if (tracked && !gc.current_wand) {
+                    *pobj = (struct obj *) 0;
+                    break;
+                }
                 range -= 3;
             }
         } else {
@@ -4204,7 +4254,7 @@ boomhit(struct obj *obj, int dx, int dy)
                 int dam = dmgval(obj, &gy.youmonst);
 
                 /* we hit ourselves */
-                (void) thitu(10 + obj->spe, Maybe_Half_Phys(dam), &obj,
+                (void) thitu(10 + obj->spe, Maybe_Adjust_Phys(dam, obj->otyp), &obj,
                              "boomerang");
                 endmultishot(TRUE);
                 break;
@@ -6314,15 +6364,18 @@ void
 makewish(void)
 {
     char buf[BUFSZ] = DUMMY;
-    char bufcpy[BUFSZ], wish[BUFSZ], promptbuf[QBUFSZ];
-    struct obj *otmp, nothing;
-    long maybe_LL_arti;
+    char bufcpy[BUFSZ], promptbuf[QBUFSZ];
+    struct obj *otmp;
     int tries = 0;
-    long oldwisharti = u.uconduct.wisharti;
+    long oldwishconduct[3] = { u.uconduct.wishes, u.uconduct.wisharti,
+                               u.uconduct.failed_wishes };
 
     svc.context.resume_wish = 0;
+    gt.tallied_wish = FALSE;
     promptbuf[0] = '\0';
-    nothing = cg.zeroobj; /* lint suppression; only its address matters */
+    pseudoobj[pseudo_nothing] = pseudoobj[pseudo_hands] =
+        pseudoobj[pseudo_terrain] = pseudoobj[pseudo_failedwish] =
+            pseudoobj[pseudo_failedterrain] = cg.zeroobj;
     if (flags.verbose)
         You("may wish for an object.");
  retry:
@@ -6352,12 +6405,15 @@ makewish(void)
     }
     /*
      *  Note: if they wished for and got a non-object successfully,
-     *  otmp == &hands_obj.  That includes an artifact which has been
-     *  denied. Wishing for "nothing" requires a separate value to remain
-     *  distinct.
+     *  otmp == &pseudoobj[pseudo_hands].
+     *  An attempt to [wizmode] wish for a trap or terrain and fails returns
+     *  &pseudoobj[pseudo_failedterrain].
+     *  A wish for an artifact which has been denied returns
+     *  &pseudoobj[pseudo_failedwish].
+     *  Wishing for "nothing" returns &pseudoobj[pseudo_nothing].
      */
     strcpy(bufcpy, buf);
-    otmp = readobjnam(buf, &nothing);
+    otmp = readobjnam(buf, &pseudoobj[pseudo_nothing]);
     if (!otmp) {
         pline("Nothing fitting that description exists in the game.");
         if (++tries < MAXWISHTRY)
@@ -6366,59 +6422,100 @@ makewish(void)
         otmp = readobjnam((char *) 0, (struct obj *) 0);
         if (!otmp)
             return; /* for safety; should never happen */
-    } else if (otmp == &nothing) {
+    } else if (otmp == &pseudoobj[pseudo_nothing]) {
         /* explicitly wished for "nothing", presumably attempting
            to retain wishless conduct */
         livelog_printf(LL_WISH, "declined to make a wish");
         return;
-    } else if (otmp == &hands_obj) {
-        wish_history_add(bufcpy);
-        /* wizard mode terrain wish: skip livelogging, etc */
-        return;
+    } else if (otmp == &pseudoobj[pseudo_terrain]) {
+        /* don't return; drop down to tally_wish() */
+    } else if (otmp == &pseudoobj[pseudo_failedwish]) {
+        /* don't return; drop down to tally_wish() */
+    } else if (otmp == &pseudoobj[pseudo_failedterrain]) {
+        /* don't return; drop down to tally_wish() */
     }
+
     wish_history_add(bufcpy);
 
-    if (otmp->oartifact) {
+    if (otmp->oartifact) {  /* won't be true for Is_pseudoobj(otmp) */
         /* update artifact bookkeeping; doesn't produce a livelog event */
         artifact_origin(otmp, ONAME_WISH | ONAME_KNOW_ARTI);
     }
 
-    /* wisharti conduct handled in readobjnam() */
-    maybe_LL_arti = ((oldwisharti < u.uconduct.wisharti) ? LL_ARTIFACT : 0L);
-    Snprintf(wish, sizeof wish, "\"%s\", got \"%s\"", bufcpy, doname(otmp));
-    /* KMH, conduct */
-    if (!u.uconduct.wishes++)
-        livelog_printf((LL_CONDUCT | LL_WISH | maybe_LL_arti),
-                       "made %s first wish - %s", uhis(), wish);
-    else if (!oldwisharti && u.uconduct.wisharti)
-        livelog_printf((LL_CONDUCT | LL_WISH | LL_ARTIFACT),
-                       "made %s first artifact wish - %s", uhis(), wish);
-    else
-        livelog_printf((LL_WISH | maybe_LL_arti), "wished for %s", wish);
-    /* TODO? maybe generate a second event describing what was received since
-       these just echo player's request rather than show actual result */
+    tally_wish(bufcpy, otmp, oldwishconduct);
+    if (Is_pseudoobj(otmp))
+        return;
 
+    /* only real objects beyond this point */
     if (otmp->otyp == CORPSE && !u_safe_from_fatal_corpse(otmp, st_all))
         otmp->wishedfor = 1;
 
-    const char *verb = ((Is_airlevel(&u.uz) || u.uinwater)
-                        ? "slip"
+    const char *verb = ((Is_airlevel(&u.uz) || u.uinwater) ? "slip"
                         : (otmp->otyp == CORPSE && otmp->wishedfor)
-                          ? "materialize" : "drop"),
-               *oops_msg = (u.uswallow
-                            ? "Oops!  %s out of your reach!"
+                            ? "materialize"
+                            : "drop"),
+               *oops_msg = (u.uswallow ? "Oops!  %s out of your reach!"
                             : (Is_airlevel(&u.uz) || Is_waterlevel(&u.uz)
                                || levl[u.ux][u.uy].typ < IRONBARS
                                || levl[u.ux][u.uy].typ >= ICE)
-                               ? "Oops!  %s away from you!"
-                               : !(otmp->otyp == CORPSE && otmp->wishedfor)
-                                 ? "Oops!  %s to the floor!"
-                                 : "Careful! %s on the floor!");
-
+                                ? "Oops!  %s away from you!"
+                            : !(otmp->otyp == CORPSE && otmp->wishedfor)
+                                ? "Oops!  %s to the floor!"
+                                : "Careful! %s on the floor!");
     /* The(aobjnam()) is safe since otmp is unidentified -dlc */
     (void) hold_another_object(otmp, oops_msg, The(aobjnam(otmp, verb)),
-                               (const char *) 0);
+                                (const char *) 0);
+
     u.ublesscnt += rn1(100, 50); /* the gods take notice */
+ }
+
+staticfn void
+tally_wish(char *bufcpy, struct obj *otmp, long oldwishconduct[3])
+{
+    /*
+     * oldwishconduct[0] = u.uconduct.wishes before wish
+     * oldwishconduct[1] = u.uconduct.wisharti before wish
+     * oldwishconduct[2] = u.uconduct.failed_wishes before wish
+     */
+    long maybe_LL_arti;
+    char wish[BUFSZ];
+
+    if (!gt.tallied_wish) {
+        /* wisharti conduct handled in readobjnam() */
+        maybe_LL_arti =
+            ((oldwishconduct[1] < u.uconduct.wisharti) ? LL_ARTIFACT : 0L);
+
+        if (!Is_pseudoobj(otmp)) {
+            Snprintf(wish, sizeof wish, "\"%s\", got \"%s\"", bufcpy,
+                     doname(otmp));
+        } else {
+            Snprintf(wish, sizeof wish, "\"%s\"", bufcpy);
+        }
+
+        if (!u.uconduct.wishes++) {
+            livelog_printf((LL_CONDUCT | LL_WISH | maybe_LL_arti),
+                           "made %s first wish - %s", uhis(), wish);
+        } else if (oldwishconduct[1] < u.uconduct.wisharti) {
+            livelog_printf((LL_CONDUCT | LL_WISH | LL_ARTIFACT),
+                           "made %s%s artifact wish - %s",
+                           !oldwishconduct[1] ? uhis() : "an",
+                           !oldwishconduct[1] ? " first" : "",
+                           wish);
+        } else if (oldwishconduct[0] < u.uconduct.wishes) {
+            livelog_printf((LL_CONDUCT | LL_WISH | maybe_LL_arti),
+                           "made a wish - %s", wish);
+        }
+
+        if (oldwishconduct[2] < u.uconduct.failed_wishes) {
+            livelog_printf((LL_WISH | maybe_LL_arti), "wish failed for %s", wish);
+        }
+
+        /* TODO? maybe generate a second event describing what was received
+         * since these just echo player's request rather than show actual
+         * result
+         */
+        gt.tallied_wish = TRUE;
+    }
 }
 
 /* Fills buf with the appropriate string for this ray.

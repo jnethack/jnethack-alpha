@@ -1,4 +1,4 @@
-/* NetHack 5.0 wincurs.h */
+/* $NHDT-Header: NetHack 5.0 wincurs.h 2026/10/03_12:08:42 NetHack-5.0:1.62 $ */
 /* Copyright (c) Karl Garrison, 2010. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -47,6 +47,13 @@ extern WINDOW *activemenu;         /* curses window for menu requesting a
 #endif
 #ifndef A_ITALIC
 #define A_ITALIC A_UNDERLINE
+#endif
+
+/* COLOR_PAIR() and PAIR_NUMBER() only carry 8 bits of pair number;
+   the wide-character API can address the pairs above 255 that
+   256-color mode allocates */
+#if defined(NCURSES_VERSION) && defined(NCURSES_WIDECHAR) && NCURSES_WIDECHAR
+#define CURSES_WIDE_PAIRS
 #endif
 
 typedef enum orient_type
@@ -128,14 +135,6 @@ extern void curses_refresh_nethack_windows(void);
 extern void curses_del_nhwin(winid wid);
 extern void curses_del_wid(winid wid);
 extern void curs_destroy_all_wins(void);
-#ifdef ENHANCED_SYMBOLS
-extern void curses_putch(winid wid, int x, int y, int ch,
-                         struct unicode_representation *u, int color,
-                         int framecolor, int attrs);
-#else
-extern void curses_putch(winid wid, int x, int y, int ch, int color,
-                         int framecolor, int attrs);
-#endif
 extern void curses_get_window_size(winid wid, int *height, int *width);
 extern boolean curses_window_has_border(winid wid);
 extern boolean curses_window_exists(winid wid);
@@ -145,7 +144,6 @@ extern void curses_puts(winid wid, int attr, const char *text);
 extern void curses_clear_nhwin(winid wid);
 extern void curses_alert_win_border(winid wid, boolean onoff);
 extern void curses_alert_main_borders(boolean onoff);
-extern int get_framecolor(int nhcolor, int framecolor);
 extern void curses_draw_map(int sx, int sy, int ex, int ey);
 extern boolean curses_map_borders(int *sx, int *sy, int *ex, int *ey,
                                   int ux, int uy);
@@ -154,6 +152,7 @@ extern boolean curses_map_borders(int *sx, int *sy, int *ex, int *ey,
 
 extern int curses_getch(void);
 extern int curses_read_char(void);
+extern int curses_read_poskey(void);
 extern void curses_toggle_color_attr(WINDOW *win, int color, int attr,
                                      int onoff);
 extern void curses_menu_color_attr(WINDOW *, int, int, int);

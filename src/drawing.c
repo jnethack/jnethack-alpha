@@ -1,4 +1,5 @@
-/* NetHack 5.0	drawing.c	$NHDT-Date: 1596498163 2020/08/03 23:42:43 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.78 $ */
+/* $NHDT-Header: NetHack 5.0 drawing.c 2026/10/31_22:59:35 NetHack-5.0:1.100 $ */
+/* Copyright (c) Michael Allison 2022. */
 /* Copyright (c) NetHack Development Team 1992.                   */
 /* NetHack may be freely redistributed.  See license for details. */
 

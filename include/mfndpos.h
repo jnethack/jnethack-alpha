@@ -1,4 +1,4 @@
-/* NetHack 5.0	mfndpos.h	$NHDT-Date: 1596498546 2020/08/03 23:49:06 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.14 $ */
+/* $NHDT-Header: NetHack 5.0 mfndpos.h 2026/06/20_22:26:43 NetHack-5.0:1.21 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2005. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -7,6 +7,7 @@
 #define MFNDPOS_H
 
 /* clang-format off */
+#define IGNORE_MONSTERS 0x00000800L /* pretend monster squares are empty */
 #define ALLOW_MDISP 0x00001000L  /* can displace a monster out of its way */
 #define ALLOW_TRAPS 0x00020000L  /* can enter traps */
 #define ALLOW_U     0x00040000L  /* can attack you */

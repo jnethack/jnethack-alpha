@@ -1,5 +1,6 @@
-/* NetHack 5.0	warnings.h	$NHDT-Date: 1596498562 2020/08/03 23:49:22 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.24 $ */
+/* $NHDT-Header: NetHack 5.0 warnings.h 2026/10/31_22:59:35 NetHack-5.0:1.14 $ */
 /* Copyright (c) Michael Allison, 2021. */
+/* NetHack may be freely redistributed.  See license for details. */
 
 #ifndef WARNINGS_H
 #define WARNINGS_H

@@ -1,4 +1,4 @@
-/* NetHack 5.0	lint.h	$NHDT-Date: 1655631029 2022/06/19 09:30:29 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.8 $ */
+/* $NHDT-Header: NetHack 5.0 lint.h 2026/06/20_22:26:43 NetHack-5.0:1.12 $ */
 /*      Copyright (c) 2016 by Robert Patrick Rankin               */
 /* NetHack may be freely redistributed.  See license for details. */
 

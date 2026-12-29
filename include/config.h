@@ -1,4 +1,4 @@
-/* NetHack 5.0	config.h	$NHDT-Date: 1710344316 2024/03/13 15:38:36 $  $NHDT-Branch: keni-staticfn $:$NHDT-Revision: 1.188 $ */
+/* $NHDT-Header: NetHack 5.0 config.h 2026/09/30_14:47:34 NetHack-5.0:1.212 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -36,7 +36,7 @@
 /* Hint: if you're not developing code, don't define
    ULTRIX_PROTO. */
 
-#include "config1.h" /* should auto-detect MSDOS, MACOS9, AMIGA, and WIN32 */
+#include "config1.h" /* should auto-detect MSDOS, MAC68K, AMIGA, and WIN32 */
 
 /*
  * Consolidated version, patchlevel, development status.
@@ -67,8 +67,8 @@
  *      tty, X11, mac, amii, BeOS, Qt, Gem, Gnome, shim
  */
 
-/* MACOS9 also means MAC windows */
-#ifdef MACOS9
+/* MAC68K also means MAC windows */
+#ifdef MAC68K
 #ifndef AUX
 #define DEFAULT_WINDOW_SYS "mac"
 #endif
@@ -96,7 +96,7 @@
 
 #ifdef QT_GRAPHICS
 #ifndef DEFAULT_WC_TILED_MAP
-#define DEFAULT_WC_TILED_MAP /* Default to tiles if users doesn't request
+#define DEFAULT_WC_TILED_MAP /* Default to tiles if user doesn't request
                               * wc_ascii_map */
 #endif
 #ifndef USE_XPM
@@ -229,7 +229,7 @@
 #define WIZARD_NAME "wizard" /* value is ignored if SYSCF is enabled */
 #endif
 
-#ifndef SYSCF
+#if !defined(SYSCF) && !defined(MAC68K)
 #define SYSCF                /* use a global configuration */
 #define SYSCF_FILE "sysconf" /* global configuration is in a file */
 #endif
@@ -339,7 +339,7 @@
 #define ENTRYMAX 100 /* must be >= 10 */
 #endif
 #ifndef PERS_IS_UID
-#if !defined(MICRO) && !defined(MACOS9) && !defined(WIN32)
+#if !defined(MICRO) && !defined(MAC68K) && !defined(WIN32)
 #define PERS_IS_UID 1 /* delete for PERSMAX per name; now per uid */
 #else
 #define PERS_IS_UID 0
@@ -398,6 +398,16 @@
 /* # define ZLIB_COMP */            /* ZLIB for compression */
 #endif
 
+
+/*
+ *      SAVECONFIG.
+ *      include the ability to select an option to save your current
+ *      config settings out to a config file.
+ *      Do not enable this option on a NetHack installation that
+ *      requires setgid/setuid at this time.
+ */
+/* #define SAVECONFIG */     /* Be aware of security implications */
+
 /*
  *      Data librarian.  Defining DLB places most of the support files into
  *      a tar-like file, thus making a neater installation.  See *conf.h
@@ -434,7 +444,7 @@
  */
 #define INSURANCE /* allow crashed game recovery */
 
-#if !defined(MACOS9) && !defined(SHIM_GRAPHICS)
+#if !defined(MAC68K) && !defined(SHIM_GRAPHICS)
 #define CHDIR /* delete if no chdir() available */
 #endif
 
@@ -533,7 +543,7 @@ typedef unsigned char uchar;
 #define MACRO_CPATH /* use clear_path macros instead of functions */
 #endif
 
-#if !defined(MACOS9)
+#if !defined(MAC68K)
 #if !defined(NOCLIPPING)
 #define CLIPPING /* allow smaller screens -- ERS */
 #endif
@@ -670,14 +680,15 @@ typedef unsigned char uchar;
 
 #define USE_ISAAC64 /* Use cross-platform, bundled RNG */
 
-/* TEMPORARY - MAKE UNCONDITIONAL BEFORE RELEASE */
-/* undef this to check if sandbox breaks something */
+/* undef this to check if sandbox breaks something, but only for debugging! */
 #define NHL_SANDBOX
 
 #ifdef NHL_SANDBOX
 #ifdef CHRONICLE
     /* LIVELOG (and therefore CHRONICLE)  is needed for --loglua */
+#ifndef LIVELOG
 #define LIVELOG
+#endif
 #endif
 #endif
 
@@ -688,6 +699,7 @@ typedef unsigned char uchar;
  * Currently has support in:
  *     WIN32CON
  *     Qt
+ *     curses
  */
 
 /* #define IDLECHECKPOINT */

@@ -1,4 +1,4 @@
-/* NetHack 5.0	monmove.c	$NHDT-Date: 1737392015 2025/01/20 08:53:35 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.266 $ */
+/* $NHDT-Header: NetHack 5.0 monmove.c 2026/06/20_22:26:43 NetHack-5.0:1.286 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -414,6 +414,7 @@ bee_eat_jelly(struct monst *mon, struct obj *obj)
         if (DEADMONSTER(mon))
             return 1; /* dead; apparently queen bees have been genocided */
         mon->mfrozen = m_delay, mon->mcanmove = 0;
+        mon->mtimed_sleep = 0;
         return 0; /* bee used its move */
     }
     return -1; /* a queen is already present; ordinary bee hasn't moved yet */
@@ -922,7 +923,7 @@ dochug(struct monst *mtmp)
             /*FALLTHRU*/
         case MMOVE_NOTHING: /* no movement, but it can still attack you */
         case MMOVE_DONE: /* absolutely no movement */
-            /* vault guard might have vanished */
+            /* vault guard might have vanished; PARKEDMONSTER(mtmp) */
             if (mtmp->isgd && (DEADMONSTER(mtmp) || mtmp->mx == 0))
                 return 1; /* behave as if it died */
             /* During hallucination, monster appearance should
@@ -1653,7 +1654,9 @@ postmov(
             u_on_newpos(mtmp->mx, mtmp->my);
             swallowed(0);
         } else {
-            newsym(mtmp->mx, mtmp->my);
+            /* only call newsym() when not a vault guard moving to <0,0> */
+            if (mtmp->mx)
+                newsym(mtmp->mx, mtmp->my);
         }
     } /* mmoved==MMOVE_MOVED */
 
@@ -2328,7 +2331,7 @@ stuff_prevents_passage(struct monst *mtmp)
     for (obj = chain; obj; obj = obj->nobj) {
         int typ = obj->otyp;
 
-        if (typ == COIN_CLASS && obj->quan > 100L)
+        if (obj->oclass == COIN_CLASS && obj->quan > 100L)
             return TRUE;
         if (obj->oclass != GEM_CLASS && !(typ >= ARROW && typ <= BOOMERANG)
             && !(typ >= DAGGER && typ <= CRYSKNIFE) && typ != SLING

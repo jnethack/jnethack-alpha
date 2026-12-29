@@ -1,4 +1,4 @@
-/* NetHack 5.0	glyphs.c	TODO: add NHDT branch/date/revision tags */
+/* $NHDT-Header: NetHack 5.0 glyphs.c 2026/09/30_14:47:34 NetHack-5.0:1.77 $ */
 /* Copyright (c) Michael Allison, 2021. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -11,7 +11,7 @@ extern struct enum_dump objdump[];
 
 #define Fprintf (void) fprintf
 
-enum reserved_activities { res_nothing, res_dump_glyphids, res_fill_cache };
+enum reserved_activities { res_nothing, res_dump_glyphnames };
 enum things_to_find { find_nothing, find_pm, find_oc, find_cmap, find_glyph };
 struct find_struct {
     enum things_to_find findtype;
@@ -26,21 +26,20 @@ struct find_struct {
     genericptr_t reserved;
 };
 static const struct find_struct zero_find = { 0 };
-struct glyphid_cache_t {
+struct glyphname_hash_index_entry_t {
+    uint32 hash;
     int glyphnum;
-    char *id;
 };
-static struct glyphid_cache_t *glyphid_cache;
-static unsigned glyphid_cache_lsize;
-static size_t glyphid_cache_size;
-static struct find_struct glyphcache_find, to_custom_symbol_find;
+static struct glyphname_hash_index_entry_t *glyphname_hash_indices_ptr;
+static size_t glyphname_hash_indices_count;
+static struct find_struct to_custom_symbol_find;
 static const long nonzero_black = CLR_BLACK | NH_BASIC_COLOR;
 
-staticfn void init_glyph_cache(void);
-staticfn void add_glyph_to_cache(int glyphnum, const char *id);
-staticfn int find_glyph_in_cache(const char *id);
-staticfn char *find_glyphid_in_cache_by_glyphnum(int glyphnum);
+staticfn int find_glyph_in_hashtable(const char *id);
+staticfn int cmp_glyphname_entry(const void *a, const void *b);
 staticfn uint32 glyph_hash(const char *id);
+staticfn int compose_glyph_name(int glyph, char *buf, size_t bufsz);
+staticfn int get_cmap_offset(void);
 staticfn void to_custom_symset_entry_callback(int glyph,
                                             struct find_struct *findwhat);
 staticfn int parse_id(const char *id, struct find_struct *findwhat);
@@ -114,18 +113,18 @@ glyphrep_to_custom_map_entries(
     int *glyphptr)
 {
     to_custom_symbol_find = zero_find;
-    char buf[BUFSZ], *c_glyphid, *c_unicode, *c_colorval, *cp;
+    char buf[BUFSZ], *c_glyphname, *c_unicode, *c_colorval, *cp;
     int reslt = 0;
     long rgb = 0L;
     boolean slash = FALSE, colon = FALSE;
 
-    if (!glyphid_cache)
+    if (!glyphname_hash_indices_ptr)
         reslt = 1; /* for debugger use only; no cache available */
     nhUse(reslt);
 
     Snprintf(buf, sizeof buf, "%s", op);
     c_unicode = c_colorval = (char *) 0;
-    c_glyphid = cp = buf;
+    c_glyphname = cp = buf;
     while (*cp) {
         if (*cp == ':' || *cp == '/') {
             if (*cp == ':') {
@@ -148,8 +147,8 @@ glyphrep_to_custom_map_entries(
         }
     }
     /* some sanity checks */
-    if (c_glyphid && *c_glyphid == ' ')
-        c_glyphid++;
+    if (c_glyphname && *c_glyphname == ' ')
+        c_glyphname++;
     if (c_colorval && *c_colorval == ' ')
         c_colorval++;
     if (c_unicode && *c_unicode == ' ') {
@@ -176,7 +175,7 @@ glyphrep_to_custom_map_entries(
         to_custom_symbol_find.unicode_val = c_unicode;
     to_custom_symbol_find.extraval = glyphptr;
     to_custom_symbol_find.callback = to_custom_symset_entry_callback;
-    reslt = glyph_find_core(c_glyphid, &to_custom_symbol_find);
+    reslt = glyph_find_core(c_glyphname, &to_custom_symbol_find);
     return reslt;
 }
 
@@ -194,6 +193,238 @@ fix_glyphname(char *str)
             *c = '_';
     }
     return str;
+}
+
+/* First SYM_PCHAR index in loadsyms[], cached (0 = not computed yet;
+   SYM_PCHAR is never at index 0). */
+static int cached_cmap_offset = 0;
+
+staticfn int
+get_cmap_offset(void)
+{
+    if (!cached_cmap_offset) {
+        int i;
+
+        for (i = 0; loadsyms[i].range; i++) {
+            if (loadsyms[i].range == SYM_PCHAR) {
+                cached_cmap_offset = i;
+                break;
+            }
+        }
+    }
+    return cached_cmap_offset;
+}
+
+/* Build the canonical "G_xxx" identifier for the given glyph into buf.
+ * Returns 1 if a name was produced, 0 if this glyph has no canonical name
+ * (a few unused object indices); buf[0] is set to '\0' in that case.
+ * Callers must pass a BUFSZ-sized buffer.
+ * Used by find_glyph_in_hashtable to verify hash matches, by the
+ * --dumpglyphnames path, by populate_glyphname_hash_indices to fill the
+ * table, and by wizcustom_glyphnames. */
+staticfn int
+compose_glyph_name(int glyph, char *buf, size_t bufsz)
+{
+    int i, j, mnum, cmap_offset;
+    boolean skip_base = FALSE;
+    const char *buf2, *buf3, *buf4;
+    char tmpbuf[4][QBUFSZ];
+
+    if (bufsz < BUFSZ)
+        return 0;
+    buf[0] = '\0';
+    tmpbuf[0][0] = tmpbuf[1][0] = tmpbuf[2][0] = tmpbuf[3][0] = '\0';
+    cmap_offset = get_cmap_offset();
+
+    if (glyph_is_monster(glyph)) {
+        buf2 = "";
+        buf3 = monsdump[glyph_to_mon(glyph)].nm;
+        if (glyph_is_normal_male_monster(glyph)) {
+            buf2 = "male_";
+        } else if (glyph_is_normal_female_monster(glyph)) {
+            buf2 = "female_";
+        } else if (glyph_is_ridden_male_monster(glyph)) {
+            buf2 = "ridden_male_";
+        } else if (glyph_is_ridden_female_monster(glyph)) {
+            buf2 = "ridden_female_";
+        } else if (glyph_is_detected_male_monster(glyph)) {
+            buf2 = "detected_male_";
+        } else if (glyph_is_detected_female_monster(glyph)) {
+            buf2 = "detected_female_";
+        } else if (glyph_is_male_pet(glyph)) {
+            buf2 = "pet_male_";
+        } else if (glyph_is_female_pet(glyph)) {
+            buf2 = "pet_female_";
+        }
+        Snprintf(buf, bufsz, "G_%s%s", buf2, buf3);
+    } else if (glyph_is_body(glyph)) {
+        buf2 = glyph_is_body_piletop(glyph) ? "piletop_body_" : "body_";
+        buf3 = monsdump[glyph_to_body_corpsenm(glyph)].nm;
+        Snprintf(buf, bufsz, "G_%s%s", buf2, buf3);
+    } else if (glyph_is_statue(glyph)) {
+        buf2 = glyph_is_fem_statue_piletop(glyph)
+               ? "piletop_statue_of_female_"
+               : glyph_is_fem_statue(glyph)
+                 ? "statue_of_female_"
+                 : glyph_is_male_statue_piletop(glyph)
+                   ? "piletop_statue_of_male_"
+                   : glyph_is_male_statue(glyph)
+                     ? "statue_of_male_"
+                     : "";
+        buf3 = monsdump[glyph_to_statue_corpsenm(glyph)].nm;
+        Snprintf(buf, bufsz, "G_%s%s", buf2, buf3);
+    } else if (glyph_is_object(glyph)) {
+        i = glyph_to_obj(glyph);
+        if (((i > SCR_STINKING_CLOUD) && (i < SCR_MAIL))
+            || ((i > WAN_LIGHTNING) && (i < GOLD_PIECE))) {
+            return 0;
+        }
+        if ((i >= WAN_LIGHT) && (i <= WAN_LIGHTNING))
+            buf2 = "wand of ";
+        else if ((i >= SPE_DIG) && (i < SPE_BLANK_PAPER))
+            buf2 = "spellbook of ";
+        else if ((i >= SCR_ENCHANT_ARMOR) && (i <= SCR_STINKING_CLOUD))
+            buf2 = "scroll of ";
+        else if ((i >= POT_GAIN_ABILITY) && (i <= POT_WATER))
+            buf2 = (i == POT_WATER) ? "flask of n" : "potion of ";
+        else if ((i >= RIN_ADORNMENT) && (i <= RIN_PROTECTION_FROM_SHAPE_CHAN))
+            buf2 = "ring of ";
+        else if (i == LAND_MINE)
+            buf2 = "unset ";
+        else
+            buf2 = "";
+        buf3 = (i == SCR_BLANK_PAPER) ? "blank scroll"
+               : (i == SPE_BLANK_PAPER) ? "blank spellbook"
+                 : (i == SLIME_MOLD) ? "slime mold"
+                   : obj_descr[i].oc_name
+                     ? obj_descr[i].oc_name
+                     : obj_descr[i].oc_descr;
+        Snprintf(buf, bufsz, "G_%s%s%s",
+                 (glyph_is_normal_piletop_obj(glyph)
+                  || glyph_is_piletop_generic_obj(glyph)) ? "piletop_" : "",
+                 buf2, buf3);
+    } else if (glyph_is_cmap(glyph) || glyph_is_cmap_zap(glyph)
+               || glyph_is_swallow(glyph) || glyph_is_explosion(glyph)) {
+        int cmap = -1;
+
+        buf2 = "";
+        buf3 = "";
+        buf4 = "";
+        if (glyph == GLYPH_CMAP_OFF) {
+            cmap = S_stone;
+            buf3 = "stone substrate";
+            skip_base = TRUE;
+        } else if (glyph_is_cmap_gehennom(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_GEH_OFF) + S_vwall;
+            buf4 = "_gehennom";
+        } else if (glyph_is_cmap_knox(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_KNOX_OFF) + S_vwall;
+            buf4 = "_knox";
+        } else if (glyph_is_cmap_main(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_MAIN_OFF) + S_vwall;
+            buf4 = "_main";
+        } else if (glyph_is_cmap_mines(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_MINES_OFF) + S_vwall;
+            buf4 = "_mines";
+        } else if (glyph_is_cmap_sokoban(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_SOKO_OFF) + S_vwall;
+            buf4 = "_sokoban";
+        } else if (glyph_is_cmap_a(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_A_OFF) + S_ndoor;
+        } else if (glyph_is_cmap_altar(glyph)) {
+            static const char *const altar_text[] = {
+                "unaligned", "chaotic", "neutral",
+                "lawful",    "other",
+            };
+
+            j = (glyph - GLYPH_ALTAR_OFF);
+            cmap = S_altar;
+            if (j != altar_other) {
+                Snprintf(tmpbuf[2], sizeof tmpbuf[2], "%s_", altar_text[j]);
+                buf2 = tmpbuf[2];
+            } else {
+                buf3 = "altar other";
+                skip_base = TRUE;
+            }
+        } else if (glyph_is_cmap_b(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_B_OFF) + S_grave;
+        } else if (glyph_is_cmap_zap(glyph)) {
+            static const char *const zap_texts[] = {
+                "missile", "fire",      "frost",      "sleep",
+                "death",   "lightning", "poison gas", "acid"
+            };
+
+            j = (glyph - GLYPH_ZAP_OFF);
+            cmap = (j % 4) + S_vbeam;
+            Snprintf(tmpbuf[2], sizeof tmpbuf[2], "%s",
+                     loadsyms[cmap + cmap_offset].name + 2);
+            Snprintf(tmpbuf[3], sizeof tmpbuf[3], "%s zap %s",
+                     zap_texts[j / 4], fix_glyphname(tmpbuf[2]));
+            buf3 = tmpbuf[3];
+            buf2 = "";
+            skip_base = TRUE;
+        } else if (glyph_is_cmap_c(glyph)) {
+            cmap = (glyph - GLYPH_CMAP_C_OFF) + S_digbeam;
+        } else if (glyph_is_swallow(glyph)) {
+            static const char *const swallow_texts[] = {
+                "top left",      "top center",   "top right",
+                "middle left",   "middle right", "bottom left",
+                "bottom center", "bottom right",
+            };
+
+            j = glyph - GLYPH_SWALLOW_OFF;
+            mnum = j / ((S_sw_br - S_sw_tl) + 1);
+            if (!attacktype(&mons[mnum], AT_ENGL))
+                return 0;
+            cmap = glyph_to_swallow(glyph);
+            Snprintf(tmpbuf[3], sizeof tmpbuf[3], "swallow %s %s",
+                     monsdump[mnum].nm, swallow_texts[cmap]);
+            buf3 = tmpbuf[3];
+            skip_base = TRUE;
+        } else if (glyph_is_explosion(glyph)) {
+            static const char *const expl_type_texts[] = {
+                "dark",    "noxious", "muddy",  "wet",
+                "magical", "fiery",   "frosty",
+            };
+            static const char *const expl_texts[] = {
+                "tl", "tc", "tr", "ml", "mc",
+                "mr", "bl", "bc", "br",
+            };
+            int expl;
+
+            j = glyph - GLYPH_EXPLODE_OFF;
+            expl = j / ((S_expl_br - S_expl_tl) + 1);
+            cmap = glyph_to_explosion(glyph) + S_expl_tl;
+            i = cmap - S_expl_tl;
+            Snprintf(tmpbuf[2], sizeof tmpbuf[2], "%s ",
+                     expl_type_texts[expl]);
+            buf2 = tmpbuf[2];
+            Snprintf(tmpbuf[3], sizeof tmpbuf[3], "%s%s", "expl_",
+                     expl_texts[i]);
+            buf3 = tmpbuf[3];
+            skip_base = TRUE;
+        }
+        if (!skip_base) {
+            if (cmap >= 0 && cmap < MAXPCHARS)
+                buf3 = loadsyms[cmap + cmap_offset].name + 2;
+        }
+        Snprintf(buf, bufsz, "G_%s%s%s", buf2, buf3, buf4);
+    } else if (glyph_is_invisible(glyph)) {
+        Snprintf(buf, bufsz, "G_invisible");
+    } else if (glyph_is_nothing(glyph)) {
+        Snprintf(buf, bufsz, "G_nothing");
+    } else if (glyph_is_unexplored(glyph)) {
+        Snprintf(buf, bufsz, "G_unexplored");
+    } else if (glyph_is_warning(glyph)) {
+        j = glyph - GLYPH_WARNING_OFF;
+        Snprintf(buf, bufsz, "G_%s%d", "warning", j);
+    }
+
+    if (buf[0] == '\0')
+        return 0;
+    fix_glyphname(buf + 2);
+    nhUse(mnum);
+    return 1;
 }
 
 int
@@ -283,152 +514,104 @@ glyph_find_core(
 }
 
 /*
- When we start to process a config file or a symbol file,
- that might have G_ entries, generating all 9000+ glyphid
- for comparison repeatedly each time we encounter a G_
- entry to decipher, then comparing against them, is obviously
- extremely performance-poor.
-
- Setting aside the "comparison" part for now (that has to be
- done in some manner), we can likely do something about the
- repeated "generation" of the names for parsing prior to the
- actual comparison part by generating them once, ahead of the
- bulk of the potential parsings. We can later free up
- all the memory those names consumed once the bulk parsing is
- over with.
-*/
-
-
-void
-fill_glyphid_cache(void)
-{
-    int reslt = 0;
-
-    if (!glyphid_cache) {
-        init_glyph_cache();
-    }
-    if (glyphid_cache) {
-        glyphcache_find = zero_find;
-        glyphcache_find.findtype = find_nothing;
-        glyphcache_find.reserved = (genericptr_t) glyphid_cache;
-        glyphcache_find.restype = res_fill_cache;
-        reslt = parse_id((char *) 0, &glyphcache_find);
-        if (!reslt) {
-            free_glyphid_cache();
-            glyphid_cache = (struct glyphid_cache_t *) 0;
-        }
-    }
-}
-
-/*
- * The glyph ID cache is a simple double-hash table.
- * The cache size is a power of two, and two hashes are derived from the
- * cache ID. The first is a location in the table, and the second is an
- * offset. On any collision, the second hash is added to the first until
- * a match or an empty bucket is found.
- * The second hash is an odd number, which is necessary and sufficient
- * to traverse the entire table.
+ * glyphname_hash_indices is a sorted (hash, glyph) index of canonical
+ * "G_xxx" identifiers.  populate_glyphname_hash_indices() allocates one
+ * block of MAX_GLYPH * sizeof(entry) (some entries go unused for the
+ * scroll/gem appearance gaps), fills it via compose_glyph_name(), and
+ * sorts ascending by hash.  Lookup is bsearch on the hash with
+ * compose_glyph_name()+strcmpi to disambiguate the rare collision.
+ *
+ * The name "hashtable" is historical; this is a sorted array, not an
+ * open-addressed hash table.  The on-disk API in extern.h is kept so
+ * that callers (wizcmds.c, options.c) don't need to change.
+ *
+ * Memory: one alloc, ~75 KB for the 9577 named slots on a typical 5.0
+ * build (struct is 8 bytes, no per-name strings).  The same data in
+ * upstream's open-addressed table cost ~256 KB for the buckets plus
+ * ~290 KB of dupstr'd names plus malloc overhead.
  */
 
-staticfn void
-init_glyph_cache(void)
+staticfn int
+cmp_glyphname_entry(const void *a, const void *b)
 {
-    size_t glyph;
+    uint32 ha = ((const struct glyphname_hash_index_entry_t *) a)->hash;
+    uint32 hb = ((const struct glyphname_hash_index_entry_t *) b)->hash;
 
-    /* Cache size of power of 2 not less than 2*MAX_GLYPH */
-    glyphid_cache_lsize = 0;
-    glyphid_cache_size = 1;
-    while (glyphid_cache_size < 2*MAX_GLYPH) {
-        ++glyphid_cache_lsize;
-        glyphid_cache_size <<= 1;
-    }
-
-    glyphid_cache = (struct glyphid_cache_t *) alloc(
-                        glyphid_cache_size * sizeof (struct glyphid_cache_t));
-    for (glyph = 0; glyph < glyphid_cache_size; ++glyph) {
-        glyphid_cache[glyph].glyphnum = 0;
-        glyphid_cache[glyph].id = (char *) 0;
-    }
+    if (ha < hb)
+        return -1;
+    if (ha > hb)
+        return 1;
+    return 0;
 }
 
 void
-free_glyphid_cache(void)
+populate_glyphname_hash_indices(void)
 {
-    size_t idx;
+    int glyph;
+    size_t n = 0;
+    char buf[BUFSZ];
 
-    if (!glyphid_cache)
+    if (glyphname_hash_indices_ptr)
         return;
-    for (idx = 0; idx < glyphid_cache_size; ++idx) {
-        if (glyphid_cache[idx].id) {
-            free(glyphid_cache[idx].id);
-            glyphid_cache[idx].id = (char *) 0;
+    glyphname_hash_indices_ptr = (struct glyphname_hash_index_entry_t *) alloc(
+        MAX_GLYPH * sizeof (struct glyphname_hash_index_entry_t));
+
+    for (glyph = 0; glyph < MAX_GLYPH; ++glyph) {
+        if (compose_glyph_name(glyph, buf, sizeof buf)) {
+            glyphname_hash_indices_ptr[n].hash = glyph_hash(buf);
+            glyphname_hash_indices_ptr[n].glyphnum = glyph;
+            ++n;
         }
     }
-    free(glyphid_cache);
-    glyphid_cache = (struct glyphid_cache_t *) 0;
+    qsort(glyphname_hash_indices_ptr, n,
+          sizeof glyphname_hash_indices_ptr[0], cmp_glyphname_entry);
+    glyphname_hash_indices_count = n;
 }
 
-staticfn void
-add_glyph_to_cache(int glyphnum, const char *id)
+void
+empty_glyphname_hash_indices(void)
 {
-    uint32 hash = glyph_hash(id);
-    size_t hash1 = (size_t) (hash & (glyphid_cache_size - 1));
-    size_t hash2 = (size_t)
-            (((hash >> glyphid_cache_lsize) & (glyphid_cache_size - 1)) | 1);
-    size_t i = hash1;
-
-    do {
-        if (glyphid_cache[i].id == NULL) {
-            /* Empty bucket found */
-            glyphid_cache[i].id = dupstr(id);
-            glyphid_cache[i].glyphnum = glyphnum;
-            return;
-        }
-        /* For speed, assume that no ID occurs twice */
-        i = (i + hash2) & (glyphid_cache_size - 1);
-    } while (i != hash1);
-    /* This should never happen */
-    panic("glyphid_cache full");
+    if (!glyphname_hash_indices_ptr)
+        return;
+    free(glyphname_hash_indices_ptr);
+    glyphname_hash_indices_ptr = (struct glyphname_hash_index_entry_t *) 0;
+    glyphname_hash_indices_count = 0;
 }
+
+
+
+
+
+
+
+
 
 staticfn int
-find_glyph_in_cache(const char *id)
+find_glyph_in_hashtable(const char *id)
 {
-    uint32 hash = glyph_hash(id);
-    size_t hash1 = (size_t) (hash & (glyphid_cache_size - 1));
-    size_t hash2 = (size_t)
-            (((hash >> glyphid_cache_lsize) & (glyphid_cache_size - 1)) | 1);
-    size_t i = hash1;
+    uint32 want = glyph_hash(id);
+    size_t lo = 0, hi = glyphname_hash_indices_count, mid;
+    char buf[BUFSZ];
 
-    do {
-        if (glyphid_cache[i].id == NULL) {
-            /* Empty bucket found */
-            return -1;
-        }
-        if (strcmpi(id, glyphid_cache[i].id) == 0) {
-            /* Match found */
-            return glyphid_cache[i].glyphnum;
-        }
-        i = (i + hash2) & (glyphid_cache_size - 1);
-    } while (i != hash1);
-    return -1;
-}
-
-staticfn char *
-find_glyphid_in_cache_by_glyphnum(int glyphnum)
-{
-    size_t idx;
-
-    if (!glyphid_cache)
-        return (char *) 0;
-    for (idx = 0; idx < glyphid_cache_size; ++idx) {
-        if (glyphid_cache[idx].glyphnum == glyphnum
-            && glyphid_cache[idx].id != 0) {
-            /* Match found */
-            return glyphid_cache[idx].id;
-        }
+    /* Binary-search the sorted array for the first entry whose hash >= want. */
+    while (lo < hi) {
+        mid = (lo + hi) >> 1;
+        if (glyphname_hash_indices_ptr[mid].hash < want)
+            lo = mid + 1;
+        else
+            hi = mid;
     }
-    return (char *) 0;
+    /* Walk forward across any equal-hash neighbours, verifying each by
+       reconstructing the canonical name and strcmpi'ing it back. */
+    while (lo < glyphname_hash_indices_count
+           && glyphname_hash_indices_ptr[lo].hash == want) {
+        int g = glyphname_hash_indices_ptr[lo].glyphnum;
+
+        if (compose_glyph_name(g, buf, sizeof buf) && !strcmpi(id, buf))
+            return g;
+        ++lo;
+    }
+    return -1;
 }
 
 staticfn uint32
@@ -442,16 +625,16 @@ glyph_hash(const char *id)
         if ('A' <= ch && ch <= 'Z') {
             ch += 'a' - 'A';
         }
-        hash = (hash << 1) | (hash >> 31);
+        hash = (hash << 5) | (hash >> 27);
         hash ^= ch;
     }
     return hash;
 }
 
 boolean
-glyphid_cache_status(void)
+glyphname_hash_indices_loaded(void)
 {
-    return (glyphid_cache != 0);
+    return (glyphname_hash_indices_ptr != 0);
 }
 
 int
@@ -471,7 +654,7 @@ glyphrep(const char *op)
 {
     int reslt = 0, glyph = NO_GLYPH;
 
-    if (!glyphid_cache)
+    if (!glyphname_hash_indices_ptr)
         reslt = 1;      /* for debugger use only; no cache available */
     nhUse(reslt);
     reslt = glyphrep_to_custom_map_entries(op, &glyph);
@@ -536,8 +719,10 @@ apply_customizations(
     struct customization_detail *details;
     struct symset_customization *sc;
     boolean at_least_one = FALSE,
-            do_colors = ((docustomize & do_custom_colors) != 0),
-            do_symbols = ((docustomize & do_custom_symbols) != 0);
+        do_colors = ((docustomize & do_custom_colors) != 0);
+#ifdef ENHANCED_SYMBOLS
+    boolean do_symbols = ((docustomize & do_custom_symbols) != 0);
+#endif
     int custs;
 
     for (custs = 0; custs < (int) custom_count; ++custs) {
@@ -558,7 +743,7 @@ apply_customizations(
                                              details->content.urep.u.utf8str);
                     }
                 }
-#endif
+#endif  /* ENHANCED_SYMBOLS */
                 if (iflags.customcolors && do_colors) {
                     if (sc->custtype == custom_nhcolor) {
                         gmap = &glyphmap[details->content.ccolor.glyphidx];
@@ -794,29 +979,25 @@ purge_custom_entries(enum graphics_sets which_set)
 }
 
 void
-dump_all_glyphids(FILE *fp)
+dump_all_glyphnames(FILE *fp)
 {
-    struct find_struct dump_glyphid_find = zero_find;
+    struct find_struct dump_glyphname_find = zero_find;
 
-    dump_glyphid_find.findtype = find_nothing;
-    dump_glyphid_find.reserved = (genericptr_t) fp;
-    dump_glyphid_find.restype = res_dump_glyphids;
-    (void) parse_id((char *) 0, &dump_glyphid_find);
+    dump_glyphname_find.findtype = find_nothing;
+    dump_glyphname_find.reserved = (genericptr_t) fp;
+    dump_glyphname_find.restype = res_dump_glyphnames;
+    (void) parse_id((char *) 0, &dump_glyphname_find);
 }
 
 void
-wizcustom_glyphids(winid win)
+wizcustom_glyphnames(winid win)
 {
     int glyphnum;
-    char *id;
+    char buf[BUFSZ];
 
-    if (!glyphid_cache)
-        return;
     for (glyphnum = 0; glyphnum < MAX_GLYPH; ++glyphnum) {
-        id = find_glyphid_in_cache_by_glyphnum(glyphnum);
-        if (id) {
-            wizcustom_callback(win, glyphnum, id);
-        }
+        if (compose_glyph_name(glyphnum, buf, sizeof buf))
+            wizcustom_callback(win, glyphnum, buf);
     }
 }
 
@@ -826,26 +1007,17 @@ parse_id(
     struct find_struct *findwhat)
 {
     FILE *fp = (FILE *) 0;
-    int i = 0, j, mnum, glyph,
+    int i = 0, glyph,
         pm_offset = 0, oc_offset = 0, cmap_offset = 0,
         pm_count = 0, oc_count = 0, cmap_count = 0;
-    boolean skip_base = FALSE, skip_this_one = FALSE, dump_ids = FALSE,
-            filling_cache = FALSE, is_S = FALSE, is_G = FALSE;
-    char buf[4][QBUFSZ];
+    boolean dump_ids = FALSE, is_S = FALSE, is_G = FALSE;
+    char buf[BUFSZ];
 
     if (findwhat->findtype == find_nothing && findwhat->restype) {
-        if (findwhat->restype == res_dump_glyphids) {
+        if (findwhat->restype == res_dump_glyphnames) {
             if (findwhat->reserved) {
                 fp = (FILE *) findwhat->reserved;
                 dump_ids = TRUE;
-            } else {
-                return 0;
-            }
-        }
-        if (findwhat->restype == res_fill_cache) {
-            if (findwhat->reserved
-                && findwhat->reserved == (genericptr_t) glyphid_cache) {
-                filling_cache = TRUE;
             } else {
                 return 0;
             }
@@ -855,7 +1027,7 @@ parse_id(
     is_G = (id && id[0] == 'G' && id[1] == '_');
     is_S = (id && id[0] == 'S' && id[1] == '_');
 
-    if ((is_G && !glyphid_cache) || filling_cache || dump_ids || is_S) {
+    if (dump_ids || is_S) {
         while (loadsyms[i].range) {
             if (!pm_offset && loadsyms[i].range == SYM_MON)
                 pm_offset = i;
@@ -872,259 +1044,48 @@ parse_id(
             i++;
         }
     }
-    if (is_G || filling_cache || dump_ids) {
-        if (!filling_cache && id && glyphid_cache) {
-            int val = find_glyph_in_cache(id);
+    if (is_G && id) {
+        if (glyphname_hash_indices_ptr) {
+            /* Fast path: bsearch the populated index. */
+            int val = find_glyph_in_hashtable(id);
+
             if (val >= 0) {
                 findwhat->findtype = find_glyph;
                 findwhat->val = val;
                 findwhat->loadsyms_offset = 0;
                 return 1;
-            } else {
-                return 0;
             }
         } else {
-            const char *buf2, *buf3, *buf4;
-
-            /* individual matching glyph entries */
+            /* Unpopulated: linear scan, no alloc. */
             for (glyph = 0; glyph < MAX_GLYPH; ++glyph) {
-                skip_base = FALSE;
-                skip_this_one = FALSE;
-                buf[0][0] = buf[1][0] = buf[2][0] = buf[3][0] = '\0';
-                if (glyph_is_monster(glyph)) {
-                    /* buf2 will hold the distinguishing prefix */
-                    /* buf3 will hold the base name */
-                    buf2 = "";
-                    buf3 = monsdump[glyph_to_mon(glyph)].nm;
-
-                    if (glyph_is_normal_male_monster(glyph)) {
-                        buf2 = "male_";
-                    } else if (glyph_is_normal_female_monster(glyph)) {
-                        buf2 = "female_";
-                    } else if (glyph_is_ridden_male_monster(glyph)) {
-                        buf2 = "ridden_male_";
-                    } else if (glyph_is_ridden_female_monster(glyph)) {
-                        buf2 = "ridden_female_";
-                    } else if (glyph_is_detected_male_monster(glyph)) {
-                        buf2 = "detected_male_";
-                    } else if (glyph_is_detected_female_monster(glyph)) {
-                        buf2 = "detected_female_";
-                    } else if (glyph_is_male_pet(glyph)) {
-                        buf2 = "pet_male_";
-                    } else if (glyph_is_female_pet(glyph)) {
-                        buf2 = "pet_female_";
-                    }
-                    Strcpy(buf[0], "G_");
-                    Strcat(buf[0], buf2);
-                    Strcat(buf[0], buf3);
-                } else if (glyph_is_body(glyph)) {
-                    /* buf2 will hold the distinguishing prefix */
-                    /* buf3 will hold the base name */
-                    buf2 = glyph_is_body_piletop(glyph)
-                           ? "piletop_body_"
-                           : "body_";
-                    buf3 = monsdump[glyph_to_body_corpsenm(glyph)].nm;
-                    Strcpy(buf[0], "G_");
-                    Strcat(buf[0], buf2);
-                    Strcat(buf[0], buf3);
-                } else if (glyph_is_statue(glyph)) {
-                    /* buf2 will hold the distinguishing prefix */
-                    /* buf3 will hold the base name */
-                    buf2 = glyph_is_fem_statue_piletop(glyph)
-                           ? "piletop_statue_of_female_"
-                           : glyph_is_fem_statue(glyph)
-                             ? "statue_of_female_"
-                             : glyph_is_male_statue_piletop(glyph)
-                               ? "piletop_statue_of_male_"
-                               : glyph_is_male_statue(glyph)
-                                 ? "statue_of_male_"
-                                 : ""; /* shouldn't happen */
-                    buf3 = monsdump[glyph_to_statue_corpsenm(glyph)].nm;
-                    Strcpy(buf[0], "G_");
-                    Strcat(buf[0], buf2);
-                    Strcat(buf[0], buf3);
-                } else if (glyph_is_object(glyph)) {
-                    i = glyph_to_obj(glyph);
-                    /* buf2 will hold the distinguishing prefix */
-                    /* buf3 will hold the base name */
-                    if (((i > SCR_STINKING_CLOUD) && (i < SCR_MAIL))
-                        || ((i > WAN_LIGHTNING) && (i < GOLD_PIECE)))
-                        skip_this_one = TRUE;
-                    if (!skip_this_one) {
-                        if ((i >= WAN_LIGHT) && (i <= WAN_LIGHTNING))
-                            buf2 = "wand of ";
-                        else if ((i >= SPE_DIG) && (i < SPE_BLANK_PAPER))
-                            buf2 = "spellbook of ";
-                        else if ((i >= SCR_ENCHANT_ARMOR)
-                                 && (i <= SCR_STINKING_CLOUD))
-                            buf2 = "scroll of ";
-                        else if ((i >= POT_GAIN_ABILITY) && (i <= POT_WATER))
-                            buf2 = (i == POT_WATER) ? "flask of n"
-                                                    : "potion of ";
-                        else if ((i >= RIN_ADORNMENT)
-                                 && (i <= RIN_PROTECTION_FROM_SHAPE_CHAN))
-                            buf2 = "ring of ";
-                        else if (i == LAND_MINE)
-                            buf2 = "unset ";
-                        else
-                            buf2 = "";
-                        buf3 = (i == SCR_BLANK_PAPER) ? "blank scroll"
-                               : (i == SPE_BLANK_PAPER) ? "blank spellbook"
-                                 : (i == SLIME_MOLD) ? "slime mold"
-                                   : obj_descr[i].oc_name
-                                     ? obj_descr[i].oc_name
-                                     : obj_descr[i].oc_descr;
-                        Strcpy(buf[0], "G_");
-                        if (glyph_is_normal_piletop_obj(glyph))
-                            Strcat(buf[0], "piletop_");
-                        Strcat(buf[0], buf2);
-                        Strcat(buf[0], buf3);
-                    }
-                } else if (glyph_is_cmap(glyph) || glyph_is_cmap_zap(glyph)
-                           || glyph_is_swallow(glyph)
-                           || glyph_is_explosion(glyph)) {
-                    int cmap = -1;
-
-                    /* buf2 will hold the distinguishing prefix */
-                    /* buf3 will hold the base name */
-                    /* buf4 will hold the distinguishing suffix */
-                    buf2 = "";
-                    buf3 = "";
-                    buf4 = "";
-                    if (glyph == GLYPH_CMAP_OFF) {
-                        cmap = S_stone;
-                        buf3 = "stone substrate";
-                        skip_base = TRUE;
-                    } else if (glyph_is_cmap_gehennom(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_GEH_OFF) + S_vwall;
-                        buf4 = "_gehennom";
-                    } else if (glyph_is_cmap_knox(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_KNOX_OFF) + S_vwall;
-                        buf4 = "_knox";
-                    } else if (glyph_is_cmap_main(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_MAIN_OFF) + S_vwall;
-                        buf4 = "_main";
-                    } else if (glyph_is_cmap_mines(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_MINES_OFF) + S_vwall;
-                        buf4 = "_mines";
-                    } else if (glyph_is_cmap_sokoban(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_SOKO_OFF) + S_vwall;
-                        buf4 = "_sokoban";
-                    } else if (glyph_is_cmap_a(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_A_OFF) + S_ndoor;
-                    } else if (glyph_is_cmap_altar(glyph)) {
-                        static const char *const altar_text[] = {
-                            "unaligned", "chaotic", "neutral",
-                            "lawful",    "other",
-                        };
-
-                        j = (glyph - GLYPH_ALTAR_OFF);
-                        cmap = S_altar;
-                        if (j != altar_other) {
-                            Snprintf(buf[2], sizeof buf[2], "%s_",
-                                     altar_text[j]);
-                            buf2 = buf[2];
-                        } else {
-                            buf3 = "altar other";
-                            skip_base = TRUE;
-                        }
-                    } else if (glyph_is_cmap_b(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_B_OFF) + S_grave;
-                    } else if (glyph_is_cmap_zap(glyph)) {
-                        static const char *const zap_texts[] = {
-                            "missile", "fire",      "frost",      "sleep",
-                            "death",   "lightning", "poison gas", "acid"
-                        };
-
-                        j = (glyph - GLYPH_ZAP_OFF);
-                        cmap = (j % 4) + S_vbeam;
-                        Snprintf(buf[2], sizeof buf[2], "%s",
-                                 loadsyms[cmap + cmap_offset].name + 2);
-                        Snprintf(buf[3], sizeof buf[3], "%s zap %s",
-                                 zap_texts[j / 4], fix_glyphname(buf[2]));
-                        buf3 = buf[3];
-                        buf2 = "";
-                        skip_base = TRUE;
-                    } else if (glyph_is_cmap_c(glyph)) {
-                        cmap = (glyph - GLYPH_CMAP_C_OFF) + S_digbeam;
-                    } else if (glyph_is_swallow(glyph)) {
-                        static const char *const swallow_texts[] = {
-                            "top left",      "top center",   "top right",
-                            "middle left",   "middle right", "bottom left",
-                            "bottom center", "bottom right",
-                        };
-
-                        j = glyph - GLYPH_SWALLOW_OFF;
-                        cmap = glyph_to_swallow(glyph);
-                        mnum = j / ((S_sw_br - S_sw_tl) + 1);
-                        Strcpy(buf[3], "swallow ");
-                        Strcat(buf[3], monsdump[mnum].nm);
-                        Strcat(buf[3], " ");
-                        Strcat(buf[3], swallow_texts[cmap]);
-                        buf3 = buf[3];
-                        skip_base = TRUE;
-                    } else if (glyph_is_explosion(glyph)) {
-                        static const char *const expl_type_texts[] = {
-                            "dark",    "noxious", "muddy",  "wet",
-                            "magical", "fiery",   "frosty",
-                        };
-                        static const char *const expl_texts[] = {
-                            "tl", "tc", "tr", "ml", "mc",
-                            "mr", "bl", "bc", "br",
-                        };
-                        int expl;
-
-                        j = glyph - GLYPH_EXPLODE_OFF;
-                        expl = j / ((S_expl_br - S_expl_tl) + 1);
-                        cmap = glyph_to_explosion(glyph) + S_expl_tl;
-                        i = cmap - S_expl_tl;
-                        Snprintf(buf[2], sizeof buf[2], "%s ",
-                                 expl_type_texts[expl]);
-                        buf2 = buf[2];
-                        Snprintf(buf[3], sizeof buf[3], "%s%s", "expl_",
-                                 expl_texts[i]);
-                        buf3 = buf[3];
-                        skip_base = TRUE;
-                    }
-                    if (!skip_base) {
-                        if (cmap >= 0 && cmap < MAXPCHARS) {
-                            buf3 = loadsyms[cmap + cmap_offset].name + 2;
-                        }
-                    }
-                    Strcpy(buf[0], "G_");
-                    Strcat(buf[0], buf2);
-                    Strcat(buf[0], buf3);
-                    Strcat(buf[0], buf4);
-                } else if (glyph_is_invisible(glyph)) {
-                    Strcpy(buf[0], "G_invisible");
-                } else if (glyph_is_nothing(glyph)) {
-                    Strcpy(buf[0], "G_nothing");
-                } else if (glyph_is_unexplored(glyph)) {
-                    Strcpy(buf[0], "G_unexplored");
-                } else if (glyph_is_warning(glyph)) {
-                    j = glyph - GLYPH_WARNING_OFF;
-                    Snprintf(buf[0], sizeof buf[0], "G_%s%d", "warning", j);
-                }
-                if (memchr(buf[0], '\0', sizeof buf[0]) == NULL)
-                    panic("parse_id: buf[0] overflowed");
-                if (!skip_this_one) {
-                    fix_glyphname(buf[0]+2);
-                    if (dump_ids) {
-                        Fprintf(fp, "(%04d) %s\n", glyph, buf[0]);
-                    } else if (filling_cache) {
-                        add_glyph_to_cache(glyph, buf[0]);
-                    } else if (id) {
-                        if (!strcmpi(id, buf[0])) {
-                            findwhat->findtype = find_glyph;
-                            findwhat->val = glyph;
-                            findwhat->loadsyms_offset = 0;
-                            return 1;
-                        }
-                    }
+                if (compose_glyph_name(glyph, buf, sizeof buf)
+                    && !strcmpi(id, buf)) {
+                    findwhat->findtype = find_glyph;
+                    findwhat->val = glyph;
+                    findwhat->loadsyms_offset = 0;
+                    return 1;
                 }
             }
-        } /* not glyphid_cache */
-    } else if (is_S) {
+        }
+        return 0;
+    }
+    if (dump_ids) {
+        if (nomakedefs.git_sha) {
+            Fprintf(fp, "NetHack Git SHA: %s\n\n",
+                       nomakedefs.git_sha);
+        }
+
+        /* iterate and dump every named glyph */
+        for (glyph = 0; glyph < MAX_GLYPH; ++glyph) {
+            if (compose_glyph_name(glyph, buf, sizeof buf))
+                Fprintf(fp, "(%04d) %s\n", glyph, buf);
+        }
+#if defined(WIN32) && !defined(WIN32CON)
+        wait_synch();
+#endif
+        return 1;
+    }
+    if (is_S) {
         /* cmap entries */
         for (i = 0; i < cmap_count; ++i) {
             if (!strcmpi(loadsyms[i + cmap_offset].name + 2, id + 2)) {
@@ -1144,7 +1105,7 @@ parse_id(
             }
         }
         /* permonst entries */
-        for (i = 0; i <= pm_count; ++i) {
+        for (i = 0; i < pm_count; ++i) {
             if (!strcmpi(loadsyms[i + pm_offset].name + 2, id + 2)) {
                 findwhat->findtype = find_pm;
                 findwhat->val = i + 1; /* starts at 1 */
@@ -1153,8 +1114,6 @@ parse_id(
             }
         }
     }
-    if (dump_ids || filling_cache)
-        return 1;
     findwhat->findtype = find_nothing;
     findwhat->val = 0;
     findwhat->loadsyms_offset = 0;

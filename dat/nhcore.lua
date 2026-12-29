@@ -1,4 +1,4 @@
--- NetHack core nhcore.lua	$NHDT-Date: 1652196284 2022/05/10 15:24:44 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.0 $
+-- $NHDT-Header: NetHack 5.0 nhcore.lua 2026/06/20_22:35:38 NetHack-5.0:1.7 $
 --	Copyright (c) 2021 by Pasi Kallinen
 -- NetHack may be freely redistributed.  See license for details.
 -- This file contains lua code used by NetHack core.

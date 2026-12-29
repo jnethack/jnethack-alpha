@@ -1,4 +1,4 @@
--- NetHack Rogue Rog-strt.lua	$NHDT-Date: 1652196012 2022/05/10 15:20:12 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.4 $
+-- $NHDT-Header: NetHack 5.0 Rog-strt.lua 2026/06/20_22:35:38 NetHack-5.0:1.9 $
 --	Copyright (c) 1992 by Dean Luick
 -- NetHack may be freely redistributed.  See license for details.
 --

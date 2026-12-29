@@ -1,4 +1,4 @@
-/* NetHack 5.0	potion.c	$NHDT-Date: 1770949988 2026/02/12 18:33:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.279 $ */
+/* $NHDT-Header: NetHack 5.0 potion.c 2026/06/20_22:26:43 NetHack-5.0:1.290 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -305,8 +305,15 @@ make_blinded(long xtime, boolean talk)
                 pline("A cloud of darkness falls upon you.");
         }
         /* Before the hero goes blind, set the ball&chain variables. */
-        if (Punished)
-            set_bc(0);
+        if (Punished) {
+            /* need to be careful here; can't assume that uchain
+             * or the ball are on the floor, because we can get
+             * here while falling down the stairs.
+             * Check that first.
+             */
+            if (uchain && uchain->where == OBJ_FLOOR)
+                set_bc(0);
+        }
     } else if (!old && xtime) {
         /* setting temporary blindness without toggling blindness */
         if (talk) {
@@ -735,7 +742,8 @@ peffect_water(struct obj *otmp)
                     you_unwere(FALSE);
                 set_ulycn(NON_PM); /* cure lycanthropy */
             }
-            losehp(Maybe_Half_Phys(d(2, 6)), "potion of holy water",
+            losehp(Maybe_Adjust_Phys(d(2, 6), STRANGE_OBJECT),
+                   "potion of holy water",
                    KILLED_BY_AN);
         } else if (otmp->cursed) {
             You_feel("quite proud of yourself.");
@@ -756,7 +764,8 @@ peffect_water(struct obj *otmp)
         } else {
             if (u.ualign.type == A_LAWFUL) {
                 pline("This burns like %s!", hliquid("acid"));
-                losehp(Maybe_Half_Phys(d(2, 6)), "potion of unholy water",
+                losehp(Maybe_Adjust_Phys(d(2, 6), STRANGE_OBJECT),
+                       "potion of unholy water",
                        KILLED_BY_AN);
             } else
                 You_feel("full of dread.");
@@ -1201,7 +1210,8 @@ peffect_levitation(struct obj *otmp)
 
             You("hit your %s on the %s.", body_part(HEAD),
                 ceiling(u.ux, u.uy));
-            losehp(Maybe_Half_Phys(dmg), "colliding with the ceiling",
+            losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT),
+                   "colliding with the ceiling",
                    KILLED_BY);
             gp.potion_nothing = 0; /* not nothing after all */
         }
@@ -1306,7 +1316,8 @@ peffect_acid(struct obj *otmp)
               otmp->blessed ? " a little" : otmp->cursed ? " a lot"
                                                          : " like acid");
         dmg = d(otmp->cursed ? 2 : 1, otmp->blessed ? 4 : 8);
-        losehp(Maybe_Half_Phys(dmg), "potion of acid", KILLED_BY_AN);
+        losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), "potion of acid",
+               KILLED_BY_AN);
         exercise(A_CON, FALSE);
     }
     if (Stoned)
@@ -1635,7 +1646,7 @@ potionhit(struct monst *mon, struct obj *obj, int how)
         distance = 0;
         pline_The("%s crashes on your %s and breaks into shards.", botlnam,
                   body_part(HEAD));
-        losehp(Maybe_Half_Phys(rnd(2)),
+        losehp(Maybe_Adjust_Phys(rnd(2), STRANGE_OBJECT),
                (how == POTHIT_OTHER_THROW) ? "propelled potion" /* scatter */
                                            : "thrown potion",
                KILLED_BY_AN);
@@ -1699,7 +1710,8 @@ potionhit(struct monst *mon, struct obj *obj, int how)
                       obj->blessed ? " a little"
                                    : obj->cursed ? " a lot" : "");
                 dmg = d(obj->cursed ? 2 : 1, obj->blessed ? 4 : 8);
-                losehp(Maybe_Half_Phys(dmg), "potion of acid", KILLED_BY_AN);
+                losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT),
+                       "potion of acid", KILLED_BY_AN);
             }
             break;
         }
@@ -2282,7 +2294,7 @@ dodip(void)
     if (inaccessible_equipment(obj, "dip", FALSE))
         return ECMD_OK;
 
-    is_hands = (obj == &hands_obj);
+    is_hands = (obj == &pseudoobj[pseudo_hands] || Is_pseudoobj(obj));
     shortestname = (is_hands || is_plural(obj) || pair_of(obj)) ? "them"
                                                                 : "it";
     drink_ok_extra = 0;
@@ -2449,12 +2461,17 @@ potion_dip(struct obj *obj, struct obj *potion)
         pline("That is a potion bottle, not a Klein bottle!");
         return ECMD_OK;
     }
-    if (obj == &hands_obj) {
-        You("can't fit your %s into the mouth of the bottle!",
-            body_part(HAND));
-        return ECMD_OK;
+    if (Is_pseudoobj(obj)) {
+        if (obj == &pseudoobj[pseudo_hands]) {
+            You("can't fit your %s into the mouth of the bottle!",
+                body_part(HAND));
+            return ECMD_OK;
+        } else {
+            impossible("Unexpected non-hands pseudoobj in %s() %d", __func__,
+                       __LINE__);
+            return ECMD_TIME;
+        }
     }
-
     obj->pickup_prev = 0; /* no longer 'recently picked up' */
     potion->in_use = TRUE; /* assume it will be used up */
     if (potion->otyp == POT_WATER) {

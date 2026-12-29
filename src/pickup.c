@@ -1,4 +1,4 @@
-/* NetHack 5.0	pickup.c	$NHDT-Date: 1773373633 2026/03/12 19:47:13 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.386 $ */
+/* $NHDT-Header: NetHack 5.0 pickup.c 2026/06/27_15:18:44 NetHack-5.0:1.405 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -11,7 +11,7 @@
 
 #define CONTAINED_SYM '>' /* from invent.c */
 
-staticfn void simple_look(struct obj *, boolean);
+staticfn boolean simple_look(struct obj *, boolean);
 staticfn boolean query_classes(char *, boolean *, boolean *, const char *,
                              struct obj *, boolean, int *);
 staticfn boolean fatal_corpse_mistake(struct obj *, boolean);
@@ -42,7 +42,7 @@ staticfn int traditional_loot(boolean);
 staticfn int menu_loot(int, boolean);
 staticfn int tip_ok(struct obj *);
 staticfn int choose_tip_container_menu(void);
-staticfn struct obj *tipcontainer_gettarget(struct obj *, boolean *);
+staticfn struct obj *tipcontainer_gettarget(struct obj *, boolean *, int *);
 staticfn int tipcontainer_checks(struct obj *, struct obj *, boolean);
 staticfn char in_or_out_menu(const char *, struct obj *, boolean, boolean,
                            boolean, boolean);
@@ -69,10 +69,8 @@ static const char
     nearloadpfx[] = "You have much trouble",
     overloadpfx[] = "You have extreme difficulty";
 
-/* BUG: this lets you look at cockatrice corpses while blind without
-   touching them */
 /* much simpler version of the look-here code; used by query_classes() */
-staticfn void
+staticfn boolean
 simple_look(struct obj *otmp, /* list of objects */
             boolean here)     /* flag for type of obj list linkage */
 {
@@ -84,17 +82,29 @@ simple_look(struct obj *otmp, /* list of objects */
         impossible("simple_look(null)");
     } else if (!(here ? otmp->nexthere : otmp->nobj)) {
         pline1(doname(otmp));
+        if (otmp->where != OBJ_INVENT && will_feel_cockatrice(otmp, FALSE)) {
+            feel_cockatrice(otmp, FALSE);
+            return FALSE;
+        }
     } else {
         winid tmpwin = create_nhwindow(NHW_MENU);
 
         putstr(tmpwin, 0, "");
         do {
             putstr(tmpwin, 0, doname(otmp));
+            if (otmp->where != OBJ_INVENT
+                && will_feel_cockatrice(otmp, FALSE))
+                break;
             otmp = here ? otmp->nexthere : otmp->nobj;
         } while (otmp);
         display_nhwindow(tmpwin, TRUE);
         destroy_nhwindow(tmpwin);
+        if (otmp) {
+            feel_cockatrice(otmp, FALSE);
+            return FALSE;
+        }
     }
+    return TRUE;
 }
 
 int
@@ -213,7 +223,9 @@ query_classes(
             else if (sym == 'a')
                 *everything = TRUE;
             else if (sym == ':') {
-                simple_look(objs, here); /* dumb if objs==invent */
+                /* Stop after a dangerous touch, even if hero survives. */
+                if (!simple_look(objs, here))
+                    return FALSE;
                 /* if we just scanned the contents of a container
                    then mark it as having known contents */
                 if (objs->where == OBJ_CONTAINED)
@@ -906,6 +918,10 @@ pickup(int what) /* should be a long */
  pickupdone:
     gp.pickup_encumbrance = 0;
     add_valid_menu_class(0); /* reset */
+#ifdef TTY_PERM_INVENT
+    if (WINDOWPORT(tty))
+        docrt();
+#endif
     return (n_tried > 0);
 }
 
@@ -941,6 +957,9 @@ autopick_testobj(struct obj *otmp, boolean calc_costly)
 
     /* first check: reject if an unpaid item in a shop */
     if (costly && !otmp->no_charge)
+        return FALSE;
+    /* or if it's in use, such as a bag of holding blowing up */
+    if (otmp->in_use)
         return FALSE;
 
     /* pickup_thrown/pickup_stolen/nopick_dropped override pickup_types and
@@ -1041,7 +1060,7 @@ query_objlist(const char *qstr,        /* query string */
     unsigned sortflags;
     glyph_info tmpglyphinfo = nul_glyphinfo;
     Loot *sortedolist, *srtoli;
-    int clr = NO_COLOR;
+    int clr = NO_COLOR, puzzling_count = 0;
 
     *pick_list = (menu_item *) 0;
     if (!olist && !engulfer)
@@ -1075,6 +1094,8 @@ query_objlist(const char *qstr,        /* query string */
         (*pick_list)->count = last->quan;
         return 1;
     }
+
+    puzzling_count = check_for_puzzling_nonmerge(olist);
 
     sortflags = (((flags.sortloot == 'f'
                    || (flags.sortloot == 'l' && !(qflags & USE_INVLET)))
@@ -1134,7 +1155,9 @@ query_objlist(const char *qstr,        /* query string */
                          (qflags & USE_INVLET) ? curr->invlet
                            : (first && curr->oclass == COIN_CLASS) ? '$' : 0,
                          def_oc_syms[(int) objects[curr->otyp].oc_class].sym,
-                         ATR_NONE, clr, doname_with_price(curr),
+                         ATR_NONE, clr,
+                         (puzzling_count) ? doname_with_price_and_cgender(curr)
+                                          : doname_with_price(curr),
                          MENU_ITEMFLAGS_NONE);
                 first = FALSE;
             }
@@ -2153,7 +2176,8 @@ do_loot_cont(
         You("carefully open %s...", the(xname(cobj)));
         pline("It develops a huge set of teeth and bites you!");
         tmp = rnd(10);
-        losehp(Maybe_Half_Phys(tmp), "carnivorous bag", KILLED_BY_AN);
+        losehp(Maybe_Adjust_Phys(tmp, STRANGE_OBJECT), "carnivorous bag",
+               KILLED_BY_AN);
         makeknown(BAG_OF_TRICKS);
         ga.abort_looting = TRUE;
         return ECMD_TIME;
@@ -2236,7 +2260,8 @@ doloot_core(void)
 
         if (num_conts > 1) {
             /* use a menu to loot many containers */
-            int n, i;
+            int n, i, tmpglyph;
+            glyph_info tmpglyphinfo;
             winid win;
             anything any;
             menu_item *pick_list = (menu_item *) 0;
@@ -2249,7 +2274,9 @@ doloot_core(void)
                  cobj = cobj->nexthere)
                 if (Is_container(cobj)) {
                     any.a_obj = cobj;
-                    add_menu(win, &nul_glyphinfo, &any, 0, 0, ATR_NONE, clr,
+                    tmpglyph = obj_to_glyph(cobj, rn2_on_display_rng);
+                    map_glyphinfo(0, 0, tmpglyph, 0U, &tmpglyphinfo);
+                    add_menu(win, &tmpglyphinfo, &any, 0, 0, ATR_NONE, clr,
                              doname(cobj), MENU_ITEMFLAGS_NONE);
                 }
             end_menu(win, "Loot which containers?");
@@ -2664,6 +2691,10 @@ in_container(struct obj *obj)
         /* did not actually insert obj yet */
         if (was_unpaid)
             addtobill(obj, FALSE, FALSE, TRUE);
+        /* keep the bag where it is until it's used up below; things
+           landing at the hero's feet can knock it down a hole, and a
+           change of form can drop it if it's wielded */
+        gc.current_container->in_use = 1;
         if (obj->otyp == BAG_OF_HOLDING) /* one bag of holding into another */
             do_boh_explosion(obj, (boolean) (obj->where == OBJ_FLOOR));
         obfree(obj, (struct obj *) 0);
@@ -2682,9 +2713,10 @@ in_container(struct obj *obj)
         }
         do_boh_explosion(gc.current_container, floor_container);
 
+        /* the blast may have moved the hero off the bag's spot */
         if (!floor_container)
             useup(gc.current_container);
-        else if (obj_here(gc.current_container, u.ux, u.uy))
+        else if (gc.current_container->where == OBJ_FLOOR)
             useupf(gc.current_container, gc.current_container->quan);
         else
             panic("in_container:  bag not found.");
@@ -3232,6 +3264,7 @@ traditional_loot(boolean put_in)
     int (*actionfunc)(OBJ_P), (*checkfunc)(OBJ_P);
     struct obj **objlist;
     char selection[MAXOCLASSES + 10]; /* +10: room for B,U,C,X plus slop */
+    char actbuf[QBUFSZ];
     const char *action;
     boolean one_by_one, allflag;
     int used = ECMD_OK, menu_on_request = 0;
@@ -3249,7 +3282,10 @@ traditional_loot(boolean put_in)
         gp.pickup_encumbrance = 0; /* used to limit verbosity */
     }
 
-    if (query_classes(selection, &one_by_one, &allflag, action, *objlist,
+    /* prompt names the container; per-item prompts keep the short verb */
+    (void) safe_qbuf(actbuf, put_in ? "put into " : "take out of ", "",
+                     gc.current_container, doname, ansimpleoname, "it");
+    if (query_classes(selection, &one_by_one, &allflag, actbuf, *objlist,
                       FALSE, &menu_on_request)) {
         if (askchain(objlist, (one_by_one ? (char *) 0 : selection), allflag,
                      actionfunc, checkfunc, 0, action))
@@ -3268,7 +3304,6 @@ menu_loot(int retry, boolean put_in)
     boolean all_categories = TRUE, loot_everything = FALSE, autopick = FALSE;
     char buf[BUFSZ];
     boolean loot_justpicked = FALSE;
-    const char *action = put_in ? "Put in" : "Take out";
     struct obj *otmp, *otmp2;
     menu_item *pick_list;
     int mflags, res;
@@ -3280,7 +3315,11 @@ menu_loot(int retry, boolean put_in)
         all_categories = (retry == -2);
     } else if (flags.menu_style == MENU_FULL) {
         all_categories = FALSE;
-        Sprintf(buf, "%s what type of objects?", action);
+        /* name the container so it's clear what is being loaded/unloaded */
+        (void) safe_qbuf(buf, put_in ? "Put what type of objects into "
+                                     : "Take what type of objects out of ",
+                         "?", gc.current_container, doname, ansimpleoname,
+                         "it");
         mflags = (ALL_TYPES | UNPAID_TYPES | BUCX_TYPES | CHOOSE_ALL
                   | JUSTPICKED );
         n = query_category(buf,
@@ -3358,7 +3397,9 @@ menu_loot(int retry, boolean put_in)
             mflags |= JUSTPICKED;
         if (!put_in)
             gc.current_container->cknown = 1;
-        Sprintf(buf, "%s what?", action);
+        (void) safe_qbuf(buf, put_in ? "Put what into " : "Take what out of ",
+                         "?", gc.current_container, doname, ansimpleoname,
+                         "it");
         n = query_objlist(buf,
                           put_in ? &gi.invent : &(gc.current_container->cobj),
                           mflags, &pick_list, PICK_ANY,
@@ -3504,7 +3545,8 @@ tip_ok(struct obj *obj)
 staticfn int
 choose_tip_container_menu(void)
 {
-    int n, i;
+    int n, i, tmpglyph;
+    glyph_info tmpglyphinfo;
     winid win;
     anything any;
     menu_item *pick_list = (menu_item *) 0;
@@ -3520,7 +3562,9 @@ choose_tip_container_menu(void)
         if (Is_container(otmp)) {
             ++i;
             any.a_obj = otmp;
-            add_menu(win, &nul_glyphinfo, &any, 0, 0, ATR_NONE,
+            tmpglyph = obj_to_glyph(otmp, rn2_on_display_rng);
+            map_glyphinfo(0, 0, tmpglyph, 0U, &tmpglyphinfo);
+            add_menu(win, &tmpglyphinfo, &any, 0, 0, ATR_NONE,
                      clr, doname(otmp), MENU_ITEMFLAGS_NONE);
         }
     if (gi.invent) {
@@ -3601,10 +3645,25 @@ dotip(void)
             } else {
                 for (cobj = svl.level.objects[cc.x][cc.y]; cobj;
                      cobj = nobj) {
+                    int target_count = 0;
+                    boolean dum; /* argument placeholder, not actually used */
+                    char prompt_part2[BUFSZ];
+
                     nobj = cobj->nexthere;
                     if (!Is_container(cobj))
                         continue;
-                    c = ynq(safe_qbuf(qbuf, "There is ", " here, tip it?",
+                    /*
+                     * Calling tipcontainer_gettarget with a non-zero int ptr
+                     * as the 3rd argument just obtains the count of eligible
+                     * tip targets. No menu is displayed and no tip-target pick
+                     * is carried out.
+                     */
+                    (void) tipcontainer_gettarget(cobj, &dum, &target_count);
+                    Sprintf(prompt_part2, " here, tip it%s%s?",
+                            (target_count == 0) ? " onto the " : "",
+                            (target_count == 0) ? surface(cobj->ox, cobj->oy)
+                                                : "");
+                    c = ynq(safe_qbuf(qbuf, "There is ", prompt_part2,
                                       cobj,
                                       doname, ansimpleoname, "container"));
                     if (c == 'q')
@@ -3703,7 +3762,7 @@ tipcontainer(struct obj *box) /* or bag */
      *  if 'box' is known to be empty or known to be locked, give up
      *  before choosing 'targetbox'.
      */
-    targetbox = tipcontainer_gettarget(box, &cancelled);
+    targetbox = tipcontainer_gettarget(box, &cancelled, (int *) 0);
     if (cancelled)
         return;
 
@@ -3782,6 +3841,8 @@ tipcontainer(struct obj *box) /* or bag */
                    "As %s %s inside, you are blasted by a magical explosion!",
                                  doname(otmp), otense(otmp, "tumble"));
 
+                    /* keep the bag until it's used up below */
+                    targetbox->in_use = 1;
                     /* if putting one bag of holding into another, first
                        blow up the one going in, then (below) blow up the
                        one it's going into */
@@ -3870,15 +3931,17 @@ count_target_containers(
 staticfn struct obj *
 tipcontainer_gettarget(
     struct obj *box,
-    boolean *cancelled)
+    boolean *cancelled,
+    int *only_count_targets)
 {
-    int n, n_conts;
-    winid win;
+    int n, n_conts = 0, tmpglyph, looppass, count_tiptargets = 0;
+    glyph_info tmpglyphinfo;
+    winid win = WIN_ERR;
     anything any;
-    char buf[BUFSZ];
+    char buf[BUFSZ], on_the_surface[BUFSZ];
     menu_item *pick_list = (menu_item *) 0;
     struct obj dummyobj, *otmp;
-    boolean hands_available = TRUE, exclude_it;
+    boolean hands_available = TRUE, exclude_it, skip_targetmenu = FALSE;
     int clr = NO_COLOR;
 
 #if 0   /* [skip potential early return so that menu response is needed
@@ -3892,56 +3955,88 @@ tipcontainer_gettarget(
         return (struct obj *) 0;
     }
 #endif
+    /*
+     * looppass 0 : count the elligible drop targets
+     * looppass 1 : if there are elligible tip targets, besides the floor,
+     *              then build and present a menu of those targets, including
+     *              the floor.
+     */
+    for (looppass = 0; looppass < 2; looppass++) {
+        if (looppass == 1) {
+            if (only_count_targets) {
+                *only_count_targets = count_tiptargets;
+                skip_targetmenu = TRUE;
+                break;
+            }
+            if (count_tiptargets == 0) {
+                /* nothing but the floor */
+                skip_targetmenu = TRUE;
+                break;
+            }
+            win = create_nhwindow(NHW_MENU);
+            start_menu(win, MENU_BEHAVE_STANDARD);
 
-    win = create_nhwindow(NHW_MENU);
-    start_menu(win, MENU_BEHAVE_STANDARD);
+            dummyobj = cg.zeroobj; /* lint suppression; only its address
+                                      matters */
+            any = cg.zeroany;
+            any.a_obj = &dummyobj;
+            /* tip to floor does not require free hands */
+            Sprintf(on_the_surface, "on the %s", surface(u.ux, u.uy));
+            add_menu(win, &nul_glyphinfo, &any, '-', 0, ATR_NONE, clr,
+                     on_the_surface, MENU_ITEMFLAGS_SELECTED);
+            add_menu_str(win, "");
 
-    dummyobj = cg.zeroobj; /* lint suppression; only its address matters */
-    any = cg.zeroany;
-    any.a_obj = &dummyobj;
-    /* tip to floor does not require free hands */
-    add_menu(win, &nul_glyphinfo, &any, '-', 0, ATR_NONE, clr,
-             /* [TODO? vary destination string depending on surface()] */
-             "on the floor", MENU_ITEMFLAGS_SELECTED);
-    add_menu_str(win, "");
-
-    n_conts = 0;
-    for (otmp = gi.invent; otmp; otmp = otmp->nobj) {
-        if (otmp == box)
-            continue;
-        /* skip non-containers; bag of tricks passes Is_container() test,
-           only include it if it isn't known to be a bag of tricks */
-        if (!Is_container(otmp)
-            || (otmp->otyp == BAG_OF_TRICKS && otmp->dknown
-                && objects[otmp->otyp].oc_name_known))
-            continue;
-        if (!n_conts++)
-            hands_available = u_handsy(); /* might issue message */
-        /* container-to-container tip requires free hands;
-           exclude container as possible target when known to be locked */
-        exclude_it = !hands_available || (otmp->olocked && otmp->lknown);
-        any = cg.zeroany;
-        any.a_obj = !exclude_it ? otmp : 0;
-        Sprintf(buf, "%s%s", !exclude_it ? "" : "    ", doname(otmp));
-        add_menu(win, &nul_glyphinfo, &any, !exclude_it ? otmp->invlet : 0, 0,
-                 ATR_NONE, clr, buf, MENU_ITEMFLAGS_NONE);
+            n_conts = 0;
+        }
+        for (otmp = gi.invent; otmp; otmp = otmp->nobj) {
+            if (otmp == box)
+                continue;
+            /* skip non-containers; bag of tricks passes Is_container() test,
+               only include it if it isn't known to be a bag of tricks */
+            if (!Is_container(otmp)
+                || (otmp->otyp == BAG_OF_TRICKS && otmp->dknown
+                    && objects[otmp->otyp].oc_name_known))
+                continue;
+            if (!n_conts++)
+                hands_available = u_handsy(); /* might issue message */
+            /* container-to-container tip requires free hands;
+               exclude container as possible target when known to be locked */
+            exclude_it = !hands_available || (otmp->olocked && otmp->lknown);
+            if (looppass == 0) {
+                if (!exclude_it)
+                    count_tiptargets++;
+            } else {
+                any = cg.zeroany;
+                any.a_obj = !exclude_it ? otmp : 0;
+                Sprintf(buf, "%s%s", !exclude_it ? "" : "    ", doname(otmp));
+                tmpglyph = obj_to_glyph(otmp, rn2_on_display_rng);
+                map_glyphinfo(0, 0, tmpglyph, 0U, &tmpglyphinfo);
+                add_menu(win, &tmpglyphinfo, &any,
+                         !exclude_it ? otmp->invlet : 0, 0, ATR_NONE, clr,
+                         buf, MENU_ITEMFLAGS_NONE);
+            }
+        }
     }
+    if (!skip_targetmenu) {
+        Sprintf(buf, "Where to tip the contents of %s", doname(box));
+        end_menu(win, buf);
+        n = select_menu(win, PICK_ONE, &pick_list);
+        destroy_nhwindow(win);
 
-    Sprintf(buf, "Where to tip the contents of %s", doname(box));
-    end_menu(win, buf);
-    n = select_menu(win, PICK_ONE, &pick_list);
-    destroy_nhwindow(win);
-
-    otmp = 0;
-    if (pick_list) {
-        otmp = pick_list[0].item.a_obj;
-        /* PICK_ONE with a preselected item might return 2;
-           if so, choose the one that wasn't preselected */
-        if (n > 1 && otmp == &dummyobj)
-            otmp = pick_list[1].item.a_obj;
-        if (otmp == &dummyobj)
-            otmp = 0;
-        free((genericptr_t) pick_list);
+        otmp = 0;
+        if (pick_list) {
+            otmp = pick_list[0].item.a_obj;
+            /* PICK_ONE with a preselected item might return 2;
+               if so, choose the one that wasn't preselected */
+            if (n > 1 && otmp == &dummyobj)
+                otmp = pick_list[1].item.a_obj;
+            if (otmp == &dummyobj)
+                otmp = 0;
+            free((genericptr_t) pick_list);
+        }
+    } else {
+        otmp = 0;
+        n = 0;  /* don't flag as having been cancelled */
     }
     *cancelled = (boolean) (n == -1);
     return otmp;

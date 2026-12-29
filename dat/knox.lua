@@ -1,4 +1,4 @@
--- NetHack knox knox.lua	$NHDT-Date: 1652196027 2022/05/10 15:20:27 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.5 $
+-- $NHDT-Header: NetHack 5.0 knox.lua 2026/10/13_22:05:24 NetHack-5.0:1.9 $
 --	Copyright (c) 1989 by Jean-Christophe Collet
 --	Copyright (c) 1992 by Izchak Miller
 -- NetHack may be freely redistributed.  See license for details.
@@ -79,6 +79,14 @@ des.region(selection.area(19,06,21,06),"lit")
 des.region(selection.area(46,06,48,06),"lit")
 des.region(selection.area(19,13,21,13),"lit")
 des.region(selection.area(46,13,48,13),"lit")
+
+--  Monsters are not allowed to spawn in the vault and treasuries
+des.exclusion({ type = "monster-generation", region = {21,08,35,11} })
+des.exclusion({ type = "monster-generation", region = {19,06,21,06} })
+des.exclusion({ type = "monster-generation", region = {19,13,21,13} })
+des.exclusion({ type = "monster-generation", region = {46,06,48,06} })
+des.exclusion({ type = "monster-generation", region = {46,13,48,13} })
+
 --   A welcoming committee
 des.region({ region={03,10,07,13},lit=1,type="zoo",filled=1,irregular=1 })
 --   arrival chamber; needs to be a real room to control migrating monsters,

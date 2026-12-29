@@ -1,4 +1,4 @@
--- NetHack Tourist Tou-strt.lua	$NHDT-Date: 1652196016 2022/05/10 15:20:16 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.3 $
+-- $NHDT-Header: NetHack 5.0 Tou-strt.lua 2026/06/20_22:34:35 NetHack-5.0:1.9 $
 --	Copyright (c) 1989 by Jean-Christophe Collet
 --	Copyright (c) 1991,92 by M. Stephenson, P. Winner
 -- NetHack may be freely redistributed.  See license for details.
@@ -21,9 +21,9 @@ des.map([[
 .............}}.........|.|----S-|--S---|S----------S-|---S--|------|...|...
 ..............}}}.......|...............................................|...
 ................}}}.....----S------++--S----------S----------S-----------...
-..................}}...........    ..    ...................................
+..................}}...........   ....   ...................................
 ......-------......}}}}........}}}}..}}}}..}}}}..}}}}.......................
-......|.....|.......}}}}}}..}}}}   ..   }}}}..}}}}..}}}.....................
+......|.....|.......}}}}}}..}}}}  ....  }}}}..}}}}..}}}.....................
 ......|.....+...........}}}}}}........................}}}..}}}}..}}}..}}}...
 ......|.....|...........................................}}}}..}}}..}}}}.}}}}
 ......-------...............................................................
@@ -114,14 +114,24 @@ des.monster("guide", 57, 03)
 des.monster("guide", 62, 04)
 des.monster("guide", 66, 04)
 -- path guards
-des.monster("watchman", 35, 08)
-des.monster("watchman", 36, 08)
+des.monster({id="watchman", x=35, y=08, name="Sergeant Colon", female=0})
+des.monster({id="watchman", x=36, y=08, name="Corporal Nobbs", female=0})
 -- river monsters
 des.monster("giant eel", 62, 12)
 des.monster("piranha", 47, 10)
 des.monster("piranha", 29, 11)
 des.monster("kraken", 34, 09)
 des.monster("kraken", 37, 09)
+-- a few more Discworld NPCs for flavour
+des.monster({id="barbarian", peaceful=1, name="Bravd", female=0, keep_default_invent=false})
+des.monster({id="rogue", peaceful=1, name="the Weasel", female=0, keep_default_invent=false})
+des.monster({id="werewolf", peaceful=1, name="Angua", female=1})
+des.monster({id="rock troll", peaceful=1, name="Detritus", female=0})
+-- the Brass Bridge is lined with statues of 'hippos'
+des.object({id="statue", montype="wumpus", x=34,y=8, historic=1, contents=0})
+des.object({id="statue", montype="wumpus", x=37,y=8, historic=1, contents=0})
+des.object({id="statue", montype="wumpus", x=34,y=10, historic=1, contents=0})
+des.object({id="statue", montype="wumpus", x=37,y=10, historic=1, contents=0})
 -- Random traps
 des.trap()
 des.trap()

@@ -1,4 +1,4 @@
-/* NetHack 5.0	priest.c	$NHDT-Date: 1764567778 2025/11/30 21:42:58 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.106 $ */
+/* $NHDT-Header: NetHack 5.0 priest.c 2026/06/20_22:26:43 NetHack-5.0:1.112 $ */
 /* Copyright (c) Izchak Miller, Steve Linhart, 1989.              */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -317,7 +317,9 @@ priestname(
     /* for high priest(ess), "high" (or "grand" for poohbah) will be inserted
        [this was done near the end but we want 'what' to be updated sooner] */
     if (mon->ispriest || aligned_priest || high_priest)
-        what = do_hallu ? "poohbah" : mon->female ? "priestess" : "priest";
+        what = do_hallu ? "poohbah"
+               : (!aligned_priest && !high_priest) ? mon_pmname(mon)
+               : mon->female ? "priestess" : "priest";
 
     *pname = '\0';
     if (article != ARTICLE_NONE && (!do_hallu || !bogon_is_pname(whatcode))) {
@@ -797,7 +799,6 @@ ghod_hitsu(struct monst *priest)
 {
     struct mkroom *troom;
     struct monst *oldbuzzer;
-    struct obj *oldcurrwand;
     coordxy x, y, ax, ay;
     int roomno = (int) temple_occupied(u.urooms);
 
@@ -862,14 +863,14 @@ ghod_hitsu(struct monst *priest)
         break;
     }
 
-    /* bolt of lightning cast by unspecified monster */
-    oldcurrwand = gc.current_wand;
-    gc.current_wand = 0;
+    /* bolt of lightning cast by unspecified monster; leave current_wand
+       alone: the bolt might destroy the wand the hero is zapping, and
+       maybe_destroy_item() clears current_wand when that happens so the
+       zap code knows the wand is gone */
     oldbuzzer = gb.buzzer;
     gb.buzzer = 0;
     buzz(BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)), 6, x, y, sgn(gt.tbx), sgn(gt.tby));
     gb.buzzer = oldbuzzer;
-    gc.current_wand = oldcurrwand;
     exercise(A_WIS, FALSE);
 }
 

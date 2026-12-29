@@ -1,4 +1,4 @@
--- NetHack nhlib.lua	$NHDT-Date: 1652196140 2022/05/10 15:22:20 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.4 $
+-- $NHDT-Header: NetHack 5.0 nhlib.lua 2026/06/20_22:35:38 NetHack-5.0:1.22 $
 --	Copyright (c) 2021 by Pasi Kallinen
 -- NetHack may be freely redistributed.  See license for details.
 -- compatibility shim

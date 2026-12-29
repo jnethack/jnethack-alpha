@@ -1,4 +1,4 @@
-/* NetHack 5.0	hacklib.c	$NHDT-Date: 1706213796 2024/01/25 20:16:36 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.116 $ */
+/* $NHDT-Header: NetHack 5.0 hacklib.c 2026/11/02_21:05:17 NetHack-5.0:1.137 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2007. */
 /* Copyright (c) Robert Patrick Rankin, 1991                      */
@@ -48,6 +48,7 @@
         int             distmin         (coordxy, coordxy, coordxy, coordxy)
         int             dist2           (coordxy, coordxy, coordxy, coordxy)
         boolean         online2         (coordxy, coordxy)
+        boolean         is_in_usignarr  (unsigned, unsigned *, int)
         int             strncmpi        (const char *, const char *, int)
         char *          strstri         (const char *, const char *)
         boolean         fuzzymatch      (const char *, const char *,
@@ -351,7 +352,7 @@ s_suffix(const char *s)
         Strcat(buf, "s");
     else if (!strcmpi(buf, "you")) /* you -> your */
         Strcat(buf, "r");
-    else if (*(eos(buf) - 1) == 's') /* Xs -> Xs' */
+    else if (buf[0] != '\0' && *(eos(buf) - 1) == 's') /* Xs -> Xs' */
         Strcat(buf, "'");
     else /* X -> X's */
         Strcat(buf, "'s");
@@ -550,6 +551,27 @@ strsubst(
     return bp;
 }
 
+/* substitute a word or phrase in a string (in place), matching in a
+   case-insensitive manner;
+caller is responsible for ensuring that bp points to big enough buffer */
+char *
+strsubsti(
+    char *bp,
+    const char *orig,
+    const char *replacement)
+{
+    char *found, buf[BUFSZ];
+    /* [this could be replaced by strNsubst(bp, orig, replacement, 1)] */
+
+    found = strstri(bp, orig);
+    if (found) {
+        Strcpy(buf, found + strlen(orig));
+        Strcpy(found, replacement);
+        Strcat(bp, buf);
+    }
+    return bp;
+}
+
 /* substitute the Nth occurrence of a substring within a string (in place);
    if N is 0, substitute all occurrences; returns the number of substitutions;
    maximum output length is BUFSZ (BUFSZ-1 chars + terminating '\0') */
@@ -578,7 +600,9 @@ strNsubst(
             }
         }
         /* no match (or len==0) so retain current character */
-        *op++ = *bp++;
+        if (op < &workbuf[BUFSZ - 1]) {
+            *op++ = *bp++;
+        }
     }
     if (!len && n == ocount + 1) {
         /* special case: orig=="" (!len) and n==strlen(inoutbuf)+1,
@@ -708,6 +732,18 @@ online2(coordxy x0, coordxy y0, coordxy x1, coordxy y1)
      *  else if the deltas are equal (signs ignored) they're on a diagonal.
      */
     return (boolean) (!dy || !dx || dy == dx || dy == -dx);
+}
+
+/* return TRUE if value is in array of unsigned values arrlen length */
+boolean
+is_in_usignarr(unsigned value, unsigned *arr, int arrlen)
+{
+    int i;
+
+    for (i = 0; i < arrlen; ++i)
+        if (arr[i] == value)
+            return TRUE;
+    return FALSE;
 }
 
 #ifndef STRNCMPI
@@ -870,7 +906,10 @@ TODO: add set_impossible(), impossible -> func pointer,
                    (n < 0) ? "format error" : "overflow",
                    func, line);
 #endif
-        str[size - 1] = '\0'; /* make sure it is nul terminated */
+        /* make sure it is nul terminated; with a size of 0 nothing was
+           written, and str[-1] would be outside the buffer */
+        if (size > 0)
+            str[size - 1] = '\0';
     }
 }
 
@@ -974,7 +1013,7 @@ static struct datamodel_information dm[] = {
       "", "" },
     { { 2, 4, 4, 8, 4 }, "ILP32LL64", "x86 32-bit" }, /* Windows or Unix */
     { { 2, 4, 4, 8, 8 }, "IL32LLP64", "Windows x64 64-bit" },
-    { { 2, 4, 8, 8, 8 }, "I32LP64", "Unix 64-bit"}, 
+    { { 2, 4, 8, 8, 8 }, "I32LP64", "Unix 64-bit"},
     { { 2, 8, 8, 8, 8 }, "ILP64", "Unix ILP64"},      /* HAL, SPARC64 */
 };
 
@@ -1013,3 +1052,4 @@ what_datamodel_is_this(int retidx, int szshort, int szint, int szlong, int szll,
 }
 #undef MAX_D
 /*hacklib.c*/
+

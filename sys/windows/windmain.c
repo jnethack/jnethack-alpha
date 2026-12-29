@@ -1,4 +1,4 @@
-/* NetHack 5.0	windmain.c	$NHDT-Date: 1693359653 2023/08/30 01:40:53 $  $NHDT-Branch: keni-crashweb2 $:$NHDT-Revision: 1.189 $ */
+/* $NHDT-Header: NetHack 5.0 windmain.c 2026/07/31_12:59:20 NetHack-5.0:1.236 $ */
 /* Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -59,6 +59,7 @@ void windows_nhbell(void);
 int windows_nh_poskey(int *, int *, int *);
 void windows_raw_print(const char *);
 char windows_yn_function(const char *, const char *, char);
+boolean portable = FALSE;
 /* static void windows_getlin(const char *, char *); */
 
 #ifdef WIN32CON
@@ -191,8 +192,8 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
 #endif
 #endif
 
-    set_emergency_io();
 #ifndef MSWIN_GRAPHICS
+    set_emergency_io();
     early_init(argc, argv); /* already in WinMain for MSWIN_GRAPHICS */
 #endif
 
@@ -206,8 +207,11 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
     }
     gh.hname = "NetHack"; /* used for syntax messages */
     set_default_prefix_locations(
-        argv[0]); /* must be re-done after initoptions_init()
-                   * which clears out gp.fqn_prefix[] */
+        argv[0]); /* must be re-done again after initoptions_init()
+                   * because that function clears out gp.fqn_prefix[] */
+    allopt_array_init();  /* we do this here, so allopt doesn't get cleared
+                             after we disregard some */
+
     copy_sysconf_content();
     copy_symbols_content();
     /* Now that sysconf has had a chance to set the TROUBLEPREFIX, don't
@@ -219,6 +223,11 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
     //       windowtype = gc.chosen_windowtype;
     //   windowtype = gc.chosen_windowtype;
 
+    program_state.early_options = 1;
+
+#ifdef WIN32CON
+    rcfile_only_this_option(opt_windowsterminal);
+#endif
 #if !defined(MSWIN_GRAPHICS)
     nethack_enter_consoletty();
     consoletty_open(1);
@@ -237,6 +246,15 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
         windowtype = "tty";
 #endif
     }
+#ifdef MSWIN_GRAPHICS
+    if (!strcmp(windowtype, "tty"))
+        windowtype = "mswin";
+#endif
+#ifdef TTY_GRAPHICS
+    if (!strcmp(windowtype, "mswin"))
+        windowtype = "tty";
+#endif
+
     choose_windows(
         windowtype); /* sets all the window port function pointers */
 
@@ -248,17 +266,19 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
         error("NetHack: current directory path too long");
 #endif
     getreturn_enabled = TRUE;
+#ifdef MSWIN_GRAPHICS
+    disregard_some_mswin_options();
+#endif
     initoptions_init(); // This allows OPTIONS in syscf on Windows.
     set_default_prefix_locations(
         argv[0]); /* must be re-done after initoptions_init()
                    * which clears out gp.fqn_prefix[] */
     // iflags.windowtype_deferred = TRUE;
 
-    program_state.early_options = 1;
     /* if (GUILaunched || IsDebuggerPresent()) */
     early_options(&argc, &argv, &dir);
-    program_state.early_options = 0;
 
+    program_state.early_options = 0;
 
     initoptions();
 #if defined(CHDIR) && !defined(NOCWD_ASSUMPTIONS)
@@ -271,6 +291,9 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
         raw_printf("Exiting.");
         nethack_exit(EXIT_FAILURE);
     }
+
+    genl_prag(argc, argv); /* command line options for profession, race,
+                            * alignment, gender */
 
     /* Finished processing options, lock all directory paths */
     for (int i = 0; i < PREFIX_COUNT; i++)
@@ -295,7 +318,9 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
 #ifdef WINCHAIN
     commit_windowchain();
 #endif
+
     init_nhwindows(&argc, argv);
+
 #ifdef TTY_GRAPHICS
     if WINDOWPORT(tty) {
         int i;
@@ -325,7 +350,9 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
 #elif defined(SND_LIB_WINDSOUND)
     assign_soundlib(soundlib_windsound);
 #endif
-
+#ifdef MSWIN_GRAPHICS
+    rcfile_only_some_mswin_options();
+#endif
     u.uhp = 1; /* prevent RIP on early quits */
     u.ux = 0;  /* prevent flush_screen() */
 
@@ -340,13 +367,21 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
         toggle_mouse_support();
 #endif
 
-    if (gs.symset[PRIMARYSET].handling
-        && !symset_is_compatible(gs.symset[PRIMARYSET].handling,
-                                 windowprocs.wincap2)) {
+    if (gs.symset[PRIMARYSET].handling == H_UNK
+        || (gs.symset[PRIMARYSET].handling
+            && !symset_is_compatible(gs.symset[PRIMARYSET].handling,
+                                     windowprocs.wincap2))) {
         /* current symset handling and windowtype are
            not compatible, feature-wise. Use IBM defaults */
-            load_symset("IBMGraphics_2", PRIMARYSET);
-            load_symset("RogueEpyx", ROGUESET);
+        load_symset("IBMGraphics_2", PRIMARYSET);
+    }
+    if (gs.symset[ROGUESET].handling == H_UNK
+        || (gs.symset[ROGUESET].handling
+            && !symset_is_compatible(gs.symset[ROGUESET].handling,
+                                     windowprocs.wincap2))) {
+        /* current symset handling and windowtype are
+           not compatible, feature-wise. Use IBM defaults */
+        load_symset("RogueEpyx", ROGUESET);
     }
     /* Has the callback for the symset been invoked? Config file processing to
        load a symset runs too early to accomplish that because
@@ -356,12 +391,7 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
     if (SYMHANDLING(H_DEC) && decgraphics_mode_callback)
         (*decgraphics_mode_callback)();
 #endif     /* TERMLIB || CURSES */
-#if 0
-#ifdef CURSES_GRAPHICS
-    if (WINDOWPORT(curses))
-        (*cursesgraphics_mode_callback)();
-#endif
-#endif
+
 #ifdef ENHANCED_SYMBOLS
     if (SYMHANDLING(H_UTF8) && utf8graphics_mode_callback)
         (*utf8graphics_mode_callback)();
@@ -375,8 +405,6 @@ _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);*/
        setting of renameallowed; when False, player_selection()
        won't resent renaming as an option */
     iflags.renameallowed = FALSE;
-    /* Obtain the name of the logged on user and incorporate
-     * it into the name. */
     Sprintf(fnamebuf, "%s", svp.plname);
     (void) fname_encode(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-.", '%',
@@ -471,229 +499,6 @@ attempt_restore:
 }
 
 RESTORE_WARNING_UNREACHABLE_CODE
-
-#if 0
-static void
-early_options(int argc, char *argv[])
-{
-    int i;
-
-    if (argc > 1) {
-        if (argcheck(argc, argv, ARG_VERSION) == 2)
-            nethack_exit(EXIT_SUCCESS);
-
-        if (argcheck(argc, argv, ARG_SHOWPATHS) == 2) {
-            gd.deferred_showpaths = TRUE;
-            /* gd.deferred_showpaths is not used by windows */
-            return;
-        }
-#ifndef NODUMPENUMS
-        if (argcheck(argc, argv, ARG_DUMPENUMS) == 2) {
-            nethack_exit(EXIT_SUCCESS);
-        }
-#ifdef ENHANCED_SYMBOLS
-        if (argcheck(argc, argv, ARG_DUMPGLYPHIDS) == 2) {
-            nethack_exit(EXIT_SUCCESS);
-        }
-#endif
-#endif
-        if (argcheck(argc, argv, ARG_DUMPMONGEN) == 2) {
-            nethack_exit(EXIT_SUCCESS);
-        }
-        if (argcheck(argc, argv, ARG_DUMPWEIGHTS) == 2) {
-            nethack_exit(EXIT_SUCCESS);
-        }
-        if (argcheck(argc, argv, ARG_DEBUG) == 1) {
-            argc--;
-            argv++;
-        }
-        if (argcheck(argc, argv, ARG_WINDOWS) == 1) {
-            argc--;
-            argv++;
-        }
-#if defined(CRASHREPORT)
-        if (argcheck(argc, argv, ARG_BIDSHOW) == 2) {
-            nethack_exit(EXIT_SUCCESS);
-        }
-#endif
-        if (argc > 1 && !strncmp(argv[1], "-d", 2) && argv[1][2] != 'e') {
-            /* avoid matching "-dec" for DECgraphics; since the man page
-             * says -d directory, hope nobody's using -desomething_else
-             */
-            argc--;
-            argv++;
-            const char *dir = argv[0] + 2;
-            if (*dir == '=' || *dir == ':')
-                dir++;
-            if (!*dir && argc > 1) {
-                argc--;
-                argv++;
-                dir = argv[0];
-            }
-            if (!*dir)
-                error("Flag -d must be followed by a directory name.");
-            Strcpy(gh.hackdir, dir);
-        }
-
-        if (argc > 1) {
-            /*
-             * Now we know the directory containing 'record' and
-             * may do a prscore().
-             */
-            if (!strncmp(argv[1], "-s", 2)) {
-#ifdef SYSCF
-                initoptions();
-#endif
-                prscore(argc, argv);
-
-                nethack_exit(EXIT_SUCCESS);
-            }
-#ifdef MSWIN_GRAPHICS
-            if (GUILaunched) {
-                if (!strncmpi(argv[1], "-clearreg", 6)) { /* clear registry */
-                    mswin_destroy_reg();
-                    nethack_exit(EXIT_SUCCESS);
-                }
-            }
-#endif
-            /* Don't initialize the full window system just to print usage */
-            if (!strncmp(argv[1], "-?", 2) || !strncmp(argv[1], "/?", 2)) {
-                nhusage();
-                nethack_exit(EXIT_SUCCESS);
-            }
-        }
-    }
-    while (argc > 1 && argv[1][0] == '-') {
-        argv++;
-        argc--;
-        switch (argv[0][1]) {
-        case 'a':
-            if (argv[0][2]) {
-                if ((i = str2align(&argv[0][2])) >= 0)
-                    flags.initalign = i;
-            } else if (argc > 1) {
-                argc--;
-                argv++;
-                if ((i = str2align(argv[0])) >= 0)
-                    flags.initalign = i;
-            }
-            break;
-        case 'D':
-            wizard = TRUE, discover = FALSE;
-            break;
-        case 'X':
-            discover = TRUE, wizard = FALSE;
-            break;
-#ifdef NEWS
-        case 'n':
-            iflags.news = FALSE;
-            break;
-#endif
-        case 'u':
-            if (argv[0][2])
-                (void) strncpy(svp.plname, argv[0] + 2,
-                               sizeof(svp.plname) - 1);
-            else if (argc > 1) {
-                argc--;
-                argv++;
-                (void) strncpy(svp.plname, argv[0], sizeof(svp.plname) - 1);
-            } else
-                raw_print("Player name expected after -u");
-            break;
-        case 'g':
-            if (argv[0][2]) {
-                if ((i = str2gend(&argv[0][2])) >= 0)
-                    flags.initgend = i;
-            } else if (argc > 1) {
-                argc--;
-                argv++;
-                if ((i = str2gend(argv[0])) >= 0)
-                    flags.initgend = i;
-            }
-            break;
-        case 'p': /* profession (role) */
-            if (argv[0][2]) {
-                if ((i = str2role(&argv[0][2])) >= 0)
-                    flags.initrole = i;
-            } else if (argc > 1) {
-                argc--;
-                argv++;
-                if ((i = str2role(argv[0])) >= 0)
-                    flags.initrole = i;
-            }
-            break;
-        case 'r': /* race */
-            if (argv[0][2]) {
-                if ((i = str2race(&argv[0][2])) >= 0)
-                    flags.initrace = i;
-            } else if (argc > 1) {
-                argc--;
-                argv++;
-                if ((i = str2race(argv[0])) >= 0)
-                    flags.initrace = i;
-            }
-            break;
-        case 'w': /* windowtype */
-            config_error_init(FALSE, "command line", FALSE);
-            if (strlen(&argv[0][2]) < (WINTYPELEN - 1))
-                Strcpy(gc.chosen_windowtype, &argv[0][2]);
-            config_error_done();
-            break;
-        case '@':
-            flags.randomall = 1;
-            break;
-        default:
-            if ((i = str2role(&argv[0][1])) >= 0) {
-                flags.initrole = i;
-                break;
-            } else
-                raw_printf("\nUnknown switch: %s", argv[0]);
-            FALLTHROUGH;
-        /* FALLTHRU */
-        case '?':
-            nhusage();
-            nethack_exit(EXIT_SUCCESS);
-        }
-    }
-}
-
-static void
-nhusage(void)
-{
-    char buf1[BUFSZ], buf2[BUFSZ], *bufptr;
-
-    buf1[0] = '\0';
-    bufptr = buf1;
-
-#define ADD_USAGE(s)                              \
-    if ((strlen(buf1) + strlen(s)) < (BUFSZ - 1)) \
-        Strcat(bufptr, s);
-
-    /* -role still works for those cases which aren't already taken, but
-     * is deprecated and will not be listed here.
-     */
-    (void) Sprintf(buf2, "\nUsage:\n%s [-d dir] -s [-r race] [-p profession] "
-                         "[maxrank] [name]...\n       or",
-                   gh.hname);
-    ADD_USAGE(buf2);
-
-    (void) Sprintf(
-        buf2, "\n%s [-d dir] [-u name] [-r race] [-p profession] [-[DX]]",
-        gh.hname);
-    ADD_USAGE(buf2);
-#ifdef NEWS
-    ADD_USAGE(" [-n]");
-#endif
-    (void) Sprintf(buf2, "\n       or\n%s [--showpaths]",
-        gh.hname);
-    ADD_USAGE(buf2);
-    if (!iflags.window_inited)
-        raw_printf("%s\n", buf1);
-    else
-        (void) printf("%s\n", buf1);
-#undef ADD_USAGE
-}
-#endif /* 0 */
 
 /* copy file if destination does not exist */
 void
@@ -797,15 +602,19 @@ copy_symbols_content(void)
 void
 copy_sysconf_content(void)
 {
-    /* Using the SYSCONFPREFIX path, lock it so that it does not change */
-    fqn_prefix_locked[SYSCONFPREFIX] = TRUE;
+    if (sysopt.portable_device_paths) {
+        portable = TRUE;
+    } else {
+        /* Using the SYSCONFPREFIX path, lock it so that it does not change */
+        fqn_prefix_locked[SYSCONFPREFIX] = TRUE;
 
-    update_file(gf.fqn_prefix[SYSCONFPREFIX], SYSCF_TEMPLATE,
-                gf.fqn_prefix[DATAPREFIX], SYSCF_TEMPLATE, FALSE);
+        update_file(gf.fqn_prefix[SYSCONFPREFIX], SYSCF_TEMPLATE,
+                    gf.fqn_prefix[DATAPREFIX], SYSCF_TEMPLATE, FALSE);
 
-    /* If the required early game file does not exist, copy it */
-    copy_file(gf.fqn_prefix[SYSCONFPREFIX], SYSCF_FILE,
-              gf.fqn_prefix[DATAPREFIX], SYSCF_TEMPLATE, FALSE);
+        /* If the required early game file does not exist, copy it */
+        copy_file(gf.fqn_prefix[SYSCONFPREFIX], SYSCF_FILE,
+                  gf.fqn_prefix[DATAPREFIX], SYSCF_TEMPLATE, FALSE);
+    }
 }
 
 void
@@ -976,15 +785,6 @@ windows_yn_function(const char *query UNUSED, const char *resp UNUSED,
 {
     return '\033';
 }
-
-/*ARGSUSED*/
-#if 0
-static void
-windows_getlin(const char *prompt UNUSED, char *outbuf)
-{
-    Strcpy(outbuf, "\033");
-}
-#endif
 
 #ifdef PC_LOCKING
 static int
@@ -1191,6 +991,9 @@ tty_self_recover_prompt(void)
     ct = 0;
     saved_procs = windowprocs;
 
+#ifdef WIN32CON
+    set_wincon_rawprint_behavior(1);
+#endif
     raw_print("\n");
     raw_print("\n");
     raw_print("\n");
@@ -1251,7 +1054,11 @@ other_self_recover_prompt(void)
     int c, ci, ct, pl, retval = 0;
     boolean ismswin = WINDOWPORT(mswin),
             iscurses = WINDOWPORT(curses);
+    int save_popupdialog = iflags.wc_popup_dialog;
 
+    if (WINDOWPORT(curses)) {
+        iflags.wc_popup_dialog = TRUE;
+    }
     pl = 1;
     c = 'n';
     ct = 0;
@@ -1301,6 +1108,9 @@ other_self_recover_prompt(void)
             retval = -1;  /* yes, do destroy the old game anyway */
         else
             retval = 1;   /* yes, do recover the old game */
+    }
+    if (WINDOWPORT(curses)) {
+        iflags.wc_popup_dialog = save_popupdialog;
     }
     return retval;
 }

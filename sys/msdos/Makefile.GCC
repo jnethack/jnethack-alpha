@@ -1,5 +1,8 @@
-# NetHack 5.0	Makefile.GCC	$NHDT-Date: 1596498268 2020/08/03 23:44:28 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.53 $
+# $NHDT-Header: NetHack 5.0 Makefile.GCC 2026/09/25_13:07:02 NetHack-5.0:1.97 $
+#       Copyright (c) Michael Allison 2002.
 #	Copyright (c) NetHack PC Development Team 1996-2024.
+#	NetHack may be freely redistributed.  See license for details.
+#
 #	PC NetHack 5.0 Makefile for djgpp V2
 #
 #	Gnu gcc compiler for msdos (djgpp)
@@ -64,7 +67,7 @@ endif
 #    successfully build NetHack-5.0.
 #
 ADD_LUA=Y
-LUATOP=../lib/lua$(LUAVER)
+LUATOP=../nhlua/lua
 #
 
 #---------------------------------------------------------------
@@ -210,7 +213,7 @@ VGAOBJ      = $(O)vidvga.o $(O)vidvesa.o $(O)font.o
 MAKESRC	    = makedefs.c
 
 MAKEDEFSOBJS = $(O)makedefs.o $(O)monst.o $(O)objects.o $(O)alloc.o \
-               $(O)date.o $(O)panic.o
+               $(O)date.o $(O)panic.o $(O)hackperm.o
 
 RECOVOBJS   = $(O)recover.o
 
@@ -253,13 +256,13 @@ TILEFILES   = $(WSHR)/monsters.txt $(WSHR)/objects.txt $(WSHR)/other.txt
 
 TILEFILES2  = $(WSHR)/monthin.txt $(WSHR)/objthin.txt $(WSHR)/oththin.txt
 
-GIFREADERS  = $(O)gifread.o $(O)alloc.o $(O)panic.o
+GIFREADERS  = $(O)gifread.o $(O)alloc.o $(O)panic.o $(O)hackperm.o
 
-GIFREAD2    = $(O)gifread2.o $(O)alloc.o $(O)panic.o
+GIFREAD2    = $(O)gifread2.o $(O)alloc.o $(O)panic.o $(O)hackperm.o
 
-PPMWRITERS  = $(O)ppmwrite.o $(O)alloc.o $(O)panic.o
+PPMWRITERS  = $(O)ppmwrite.o $(O)alloc.o $(O)panic.o $(O)hackperm.o
 
-PPMWRIT2    = $(O)ppmwrit2.o $(O)alloc.o $(O)panic.o
+PPMWRIT2    = $(O)ppmwrit2.o $(O)alloc.o $(O)panic.o $(O)hackperm.o
 endif
 
 #REGEX = $(O)pmatchregex.o
@@ -279,7 +282,7 @@ VOBJ05 = $(O)do_wear.o  $(O)dog.o      $(O)dogmove.o  $(O)dokick.o   $(O)dothrow
 VOBJ06 = $(O)drawing.o  $(O)dungeon.o  $(O)earlyarg.o $(O)eat.o      $(O)end.o
 VOBJ07 = $(O)engrave.o  $(O)exper.o    $(O)explode.o  $(O)extralev.o $(O)files.o
 VOBJ08 = $(O)fountain.o $(O)getpos.o   $(O)glyphs.o   $(O)getline.o  $(O)hack.o
-VOBJ09 = $(O)hacklib.o  $(O)iactions.o $(O)insight.o  $(O)invent.o   $(O)isaac64.o
+VOBJ09 = $(O)hacklib.o  $(O)hackperm.o $(O)iactions.o $(O)insight.o  $(O)invent.o   $(O)isaac64.o
 VOBJ10 = $(O)lock.o     $(O)mail.o     $(O)main.o     $(O)makemon.o  $(O)mcastu.o
 VOBJ11 = $(O)mdlib.o    $(O)mhitm.o    $(O)mhitu.o    $(O)minion.o   $(O)mkmap.o
 VOBJ12 = $(O)mklev.o    $(O)mkmaze.o   $(O)mkobj.o    $(O)mkroom.o   $(O)mon.o
@@ -288,18 +291,18 @@ VOBJ14 = $(O)muse.o     $(O)music.o    $(O)o_init.o   $(O)objects.o  $(O)objnam.
 VOBJ15 = $(O)options.o  $(O)pickup.o   $(O)pline.o    $(O)polyself.o $(O)potion.o
 VOBJ16 = $(O)quest.o    $(O)questpgr.o $(O)pager.o    $(O)pray.o     $(O)priest.o
 VOBJ17 = $(O)read.o     $(O)rect.o     $(O)region.o   $(O)report.o   $(O)restore.o
-VOBJ18 = $(O)rip.o      $(O)rnd.o      $(O)role.o     $(O)rumors.o   $(O)save.o
-VOBJ19 = $(O)selvar.o   $(O)sfstruct.o $(O)shk.o      $(O)shknam.o   $(O)sit.o
-VOBJ20 = $(O)sounds.o   $(O)sp_lev.o   $(O)spell.o    $(O)stairs.o   $(O)steal.o
-VOBJ21 = $(O)steed.o    $(O)symbols.o  $(O)sys.o      $(O)teleport.o $(O)strutil.o
-VOBJ22 = $(O)termcap.o  $(O)timeout.o  $(O)topl.o     $(O)topten.o   $(O)trap.o
-VOBJ23 = $(O)u_init.o   $(O)uhitm.o    $(O)utf8map.o  $(O)vault.o    $(O)track.o
-VOBJ24 = $(O)vision.o   $(O)weapon.o   $(O)were.o     $(O)wield.o    $(O)windows.o
-VOBJ25 = $(O)wintty.o   $(O)wizard.o   $(O)wizcmds.o  $(O)worm.o     $(O)worn.o
-VOBJ26 = $(O)write.o    $(O)zap.o      $(O)light.o    $(O)dlb.o      $(REGEX)
+VOBJ18 = $(O)revision.o $(O)rip.o      $(O)rnd.o      $(O)role.o     $(O)rumors.o
+VOBJ19 = $(O)save.o     $(O)selvar.o   $(O)sfstruct.o $(O)shk.o      $(O)shknam.o
+VOBJ20 = $(O)sit.o      $(O)sounds.o   $(O)sp_lev.o   $(O)spell.o    $(O)stairs.o
+VOBJ21 = $(O)steal.o    $(O)steed.o    $(O)symbols.o  $(O)sys.o      $(O)teleport.o
+VOBJ22 = $(O)strutil.o  $(O)termcap.o  $(O)timeout.o  $(O)topl.o     $(O)topten.o
+VOBJ23 = $(O)trap.o     $(O)u_init.o   $(O)uhitm.o    $(O)utf8map.o  $(O)vault.o
+VOBJ24 = $(O)track.o    $(O)vision.o   $(O)weapon.o   $(O)were.o     $(O)wield.o
+VOBJ25 = $(O)windows.o  $(O)wintty.o   $(O)wizard.o   $(O)wizcmds.o  $(O)worm.o
+VOBJ26 = $(O)worn.o     $(O)write.o    $(O)zap.o      $(O)light.o    $(O)dlb.o $(REGEX)
 
-SOBJ   = $(O)msdos.o    $(O)pcsys.o    $(O)tty.o	    $(O)unix.o \
-	 $(O)video.o    $(O)vidtxt.o  $(O)pckeys.o
+SOBJ   = $(O)msdos.o    $(O)pcsys.o    $(O)tty.o      $(O)unix.o \
+	 $(O)video.o    $(O)vidtxt.o   $(O)pckeys.o
 
 VVOBJ  = $(O)version.o
 
@@ -328,7 +331,7 @@ ALLOBJ = $(VOBJ) $(SOBJ) $(TILOBJ) $(TILOBJ2) $(VVOBJ)
 #=================================================================
 
 LUASRC   = $(LUATOP)/src
-LUALIB   = $(O)lua$(LUAVER)s.a
+LUALIB   = $(O)lua.a
 LUAINCL  = -I$(LUASRC)
 #LUAFLAGS = unix added -lm here?
 LUATARGETS = lua.exe luac.exe $(LUALIB)
@@ -431,7 +434,7 @@ endif
 
 ifeq ($(USE_DLB),Y)
 DLB = dlb
-DLBOBJS = $(O)dlb_main.o $(O)dlb.o $(O)alloc.o $(O)panic.o
+DLBOBJS = $(O)dlb_main.o $(O)dlb.o $(O)alloc.o $(O)panic.o $(O)hackperm.o
 else
 DLB =
 DLBOBJS =
@@ -839,6 +842,9 @@ $(O)pdcurses.a : $(PDCLIBOBJS) $(PDCOBJS)
 $(O)alloc.o: $(CONFIG_H)	 alloc.c
 	$(CC) $(cflags) -o$@ alloc.c
 
+$(O)hackperm.o: $(CONFIG_H)	 hackperm.c
+	$(CC) $(cflags) -o$@ hackperm.c
+
 $(O)drawing.o: $(CONFIG_H) drawing.c $(MSYS)/pcvideo.h
 	$(CC) $(cflags) -I$(MSYS) -o$@ drawing.c
 
@@ -920,10 +926,10 @@ $(O)dlb_main.o: $(U)dlb_main.c $(INCL)/config.h $(DLB_H)
 lua.exe: $(O)lua.o $(LUALIB) 
 	$(CC) $(LFLAGS) -o$@ $(O)lua.o $(LUALIB)
 
-luac.exe: $(O)luac.o $(O)lua$(LUAVER)s.a
+luac.exe: $(O)luac.o $(O)$(LUALIB)
 	$(CC) $(LFLAGSU) -o$@ $(O)luac.o $(LUALIB)
 
-$(O)lua$(LUAVER)s.a: $(LUAOBJFILES)
+$(O)$(LUALIB).a: $(LUAOBJFILES)
 	ar rcS $@ $(LUAOBJFILES1)
 	ar rcS $@ $(LUAOBJFILES2)
 	ar rcs $@ $(LUAOBJFILES3)
@@ -1401,6 +1407,7 @@ $(TARGETPFX)files.o: files.c $(HACK_H) ../include/dlb.h ../include/wintty.h \
 $(TARGETPFX)fountain.o: fountain.c $(HACK_H)
 $(TARGETPFX)hack.o: hack.c $(HACK_H)
 $(TARGETPFX)hacklib.o: hacklib.c $(HACK_H)
+$(TARGETPFX)hackperm.o: hackperm.c $(HACK_H)
 $(TARGETPFX)iactions.o: iactions.c $(HACK_H)
 $(TARGETPFX)insight.o: insight.c $(HACK_H)
 $(TARGETPFX)invent.o: invent.c $(HACK_H)

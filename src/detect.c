@@ -1,4 +1,4 @@
-/* NetHack 5.0	detect.c	$NHDT-Date: 1763708572 2025/11/20 23:02:52 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.191 $ */
+/* $NHDT-Header: NetHack 5.0 detect.c 2026/06/20_22:26:43 NetHack-5.0:1.199 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2018. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -345,7 +345,7 @@ gold_detect(struct obj *sobj)
 
     /* look for gold carried by monsters (might be in a container) */
     for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-        if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+        if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         if (findgold(mtmp->minvent) || monsndx(mtmp->data) == PM_GOLD_GOLEM) {
             if (mtmp == u.usteed) {
@@ -433,7 +433,7 @@ gold_detect(struct obj *sobj)
             ugold = TRUE;
     }
     for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-        if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+        if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         temp = 0;
         if (findgold(mtmp->minvent) || monsndx(mtmp->data) == PM_GOLD_GOLEM) {
@@ -497,7 +497,7 @@ food_detect(struct obj *sobj)
                 ct++;
         }
     for (mtmp = fmon; mtmp && (!ct || !ctu); mtmp = mtmp->nmon) {
-        if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+        if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         for (obj = mtmp->minvent; obj; obj = obj->nobj)
             if (o_in(obj, oclass)) {
@@ -561,7 +561,7 @@ food_detect(struct obj *sobj)
                 map_object(temp, 1);
             }
         for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-            if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+            if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
                 continue;
             for (obj = mtmp->minvent; obj; obj = obj->nobj)
                 if ((temp = o_in(obj, oclass)) != 0) {
@@ -666,7 +666,7 @@ object_detect(struct obj *detector, /* object doing the detecting */
         u.usteed->mx = u.ux, u.usteed->my = u.uy;
 
     for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-        if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+        if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         for (obj = mtmp->minvent; obj; obj = obj->nobj) {
             if ((!class && !boulder) || o_in(obj, class)
@@ -736,7 +736,7 @@ object_detect(struct obj *detector, /* object doing the detecting */
 
     /* Objects in the monster's inventory override floor objects. */
     for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-        if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+        if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         for (obj = mtmp->minvent; obj; obj = obj->nobj)
             if ((!class && !boulder) || (otmp = o_in(obj, class)) != 0
@@ -807,7 +807,7 @@ monster_detect(struct obj *otmp, /* detecting object (if any) */
      * with positive hit-points to know for sure.
      */
     for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-        if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+        if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
             continue;
         ++mcnt;
         break; /* no need for full count, just 1 or more vs 0 */
@@ -826,7 +826,7 @@ monster_detect(struct obj *otmp, /* detecting object (if any) */
         cls();
         unconstrained = unconstrain_map();
         for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-            if (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx))
+            if (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp))
                 continue;
             if (!mclass || mtmp->data->mlet == mclass
                 || (mtmp->data == &mons[PM_LONG_WORM]
@@ -969,7 +969,7 @@ display_trap_map(int cursed_src)
     (void) detect_obj_traps(svl.level.buriedobjlist, TRUE, cursed_src, NULL);
     (void) detect_obj_traps(fobj, TRUE, cursed_src, NULL);
     for (mon = fmon; mon; mon = mon->nmon) {
-        if (DEADMONSTER(mon) || (mon->isgd && !mon->mx))
+        if (DEADMONSTER(mon) || PARKEDMONSTER(mon))
             continue;
         (void) detect_obj_traps(mon->minvent, TRUE, cursed_src, NULL);
     }
@@ -1046,7 +1046,7 @@ trap_detect(
         found = TRUE;
     }
     for (mon = fmon; mon; mon = mon->nmon) {
-        if (DEADMONSTER(mon) || (mon->isgd && !mon->mx))
+        if (DEADMONSTER(mon) || PARKEDMONSTER(mon))
             continue;
         if ((tr = detect_obj_traps(mon->minvent, FALSE, 0, NULL))
             != OTRAP_NONE) {
@@ -1247,7 +1247,7 @@ use_crystal_ball(struct obj **optr)
             useup(obj);
             *optr = obj = 0; /* it's gone */
             /* physical damage cause by the shards and force */
-            losehp(Maybe_Half_Phys(rnd(30)), "exploding crystal ball",
+            losehp(Maybe_Adjust_Phys(rnd(30), obj->otyp), "exploding crystal ball",
                    KILLED_BY_AN);
             break;
         }
@@ -1402,6 +1402,12 @@ show_map_spot(coordxy x, coordxy y, boolean cnf)
     } else {
         magic_map_background(x, y, 1); /* display it */
     }
+    if (glyph_is_invisible(oldglyph) && !m_at(x, y))
+        /* if a remembered, unseen monster is shown here but there is
+           no monster, remove it; unfortunately if the hero used to
+           remember an object here, that memory has been clobbered */
+        (void) unmap_invisible(x, y);
+
     if (!IS_FURNITURE(lev->typ)) {
         if ((t = t_at(x, y)) != 0 && t->tseen) {
             map_trap(t, 1);
@@ -1643,7 +1649,7 @@ findone(coordxy zx, coordxy zy, genericptr_t whatfound)
     struct monst *mtmp = m_at(zx, zy);
     struct found_things *found_p = (struct found_things *) whatfound;
 
-    if (mtmp && (DEADMONSTER(mtmp) || (mtmp->isgd && !mtmp->mx)))
+    if (mtmp && (DEADMONSTER(mtmp) || PARKEDMONSTER(mtmp)))
         mtmp = (struct monst *) NULL;
     found_p->ft_cc.x = zx; /* needed by detect_obj_traps() */
     found_p->ft_cc.y = zy;

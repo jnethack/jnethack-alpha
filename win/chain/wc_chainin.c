@@ -1,4 +1,4 @@
-/* NetHack 5.0	wc_chainin.c	$NHDT-Date: 1596498323 2020/08/03 23:45:23 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.12 $ */
+/* $NHDT-Header: NetHack 5.0 wc_chainin.c 2026/06/20_22:26:43 NetHack-5.0:1.30 $ */
 /* Copyright (c) Kenneth Lorber, 2012                             */
 /* NetHack may be freely redistributed.  See license for details. */
 

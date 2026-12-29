@@ -1,4 +1,4 @@
-/* NetHack 5.0	cfgfiles.c	$NHDT-Date: 1740532826 2025/02/25 17:20:26 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.417 $ */
+/* $NHDT-Header: NetHack 5.0 cfgfiles.c 2026/10/10_01:02:03 NetHack-5.0:1.30 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -9,7 +9,7 @@
 #include "dlb.h"
 #include <errno.h>
 
-#if (!defined(MACOS9) && !defined(O_WRONLY) && !defined(AZTEC_C)) \
+#if (!defined(MAC68K) && !defined(O_WRONLY) && !defined(AZTEC_C)) \
     || defined(USE_FCNTL)
 #include <fcntl.h>
 #endif
@@ -23,6 +23,7 @@ extern char *sounddir; /* defined in sounds.c */
 #endif
 
 staticfn void vconfig_error_add(const char *, va_list);
+staticfn FILE *fopen_sysconf(const char *);
 staticfn FILE *fopen_config_file(const char *, int);
 staticfn int get_uchars(char *, uchar *, boolean, int, const char *);
 #ifdef NOCWD_ASSUMPTIONS
@@ -35,6 +36,9 @@ staticfn char *is_config_section(char *);
 staticfn boolean handle_config_section(char *);
 boolean parse_config_line(char *);
 staticfn char *find_optparam(char *);
+#ifdef WIN32
+staticfn boolean portable_sysconf_only_this_statement(int);
+#endif
 #ifndef SFCTOOL
 staticfn boolean cnf_line_OPTIONS(char *);
 staticfn boolean cnf_line_AUTOPICKUP_EXCEPTION(char *);
@@ -71,6 +75,7 @@ staticfn boolean cnf_line_CHECK_PLNAME(char *);
 staticfn boolean cnf_line_SEDUCE(char *);
 staticfn boolean cnf_line_HIDEUSAGE(char *);
 staticfn boolean cnf_line_MAXPLAYERS(char *);
+staticfn boolean cnf_line_MAX_REROLL_RATE(char *);
 staticfn boolean cnf_line_PERSMAX(char *);
 staticfn boolean cnf_line_PERS_IS_UID(char *);
 staticfn boolean cnf_line_ENTRYMAX(char *);
@@ -108,7 +113,7 @@ staticfn void cnf_parser_init(struct _cnf_parser_state *parser);
 staticfn void cnf_parser_done(struct _cnf_parser_state *parser);
 staticfn void parse_conf_buf(struct _cnf_parser_state *parser,
                            boolean (*proc)(char *arg));
-/* next one is in extern.h; why here too? */
+    /* next one is in extern.h; why here too? */
 boolean parse_conf_str(const char *str, boolean (*proc)(char *arg));
 static boolean ignore_errors_on_unmatched = FALSE,
                ignore_statement_errors = FALSE;
@@ -127,7 +132,7 @@ static const char *default_configfile =
 #ifdef UNIX
     ".nethackrc";
 #else
-#if defined(MACOS9) || defined(__BEOS__)
+#if defined(MAC68K) || defined(__BEOS__)
     "NetHack Defaults";
 #else
 #if defined(MSDOS) || defined(WIN32)
@@ -163,7 +168,7 @@ const char *backward_compat_configfile = "nethack.cnf";
 #endif
 
 #ifndef SFCTOOL
-
+#ifdef SAVECONFIG
 /* #saveoptions - save config options into file */
 int
 do_write_config_file(void)
@@ -191,7 +196,7 @@ do_write_config_file(void)
     if (!paranoid_query(TRUE, tmp))
         return ECMD_OK;
 
-    fp = fopen(configfile, "w");
+    fp = fopen_userfile(configfile, "w");
     if (fp) {
         size_t len, wrote;
         strbuf_t buf;
@@ -205,9 +210,13 @@ do_write_config_file(void)
         if (wrote != len)
             pline("An error occurred, wrote only partial data (%zu/%zu).",
                   wrote, len);
+    } else {
+        pline("Unable to write %s: %s.",
+              configfile, strerror(errno));
     }
     return ECMD_OK;
 }
+#endif /* SAVECONFIG */
 #endif /* SFCTOOL */
 
 /* remember the name of the file we're accessing;
@@ -217,6 +226,21 @@ set_configfile_name(const char *fname)
 {
     (void) strncpy(configfile, fname, sizeof configfile - 1);
     configfile[sizeof configfile - 1] = '\0';
+}
+
+/* open the system configuration file; unlike the player's own configuration
+   file, it belongs to NetHack's administrator and might not be readable by
+   the player, so gets opened with NetHack's permissions; that's only safe
+   when it is always the same file, so not for a relative path because the
+   player might have chosen the current directory */
+staticfn FILE *
+fopen_sysconf(const char *filename)
+{
+#ifdef UNIX
+    if (*filename == '/')
+        return fopen(filename, "r");
+#endif
+    return fopen_userfile(filename, "r");
 }
 
 staticfn FILE *
@@ -232,7 +256,7 @@ fopen_config_file(const char *filename, int src)
         /* SYSCF_FILE; if we can't open it, caller will bail */
         if (filename && *filename) {
             set_configfile_name(fqname(filename, SYSCONFPREFIX, 0));
-            fp = fopen(configfile, "r");
+            fp = fopen_sysconf(configfile);
         } else
             fp = (FILE *) 0;
         return  fp;
@@ -251,23 +275,11 @@ fopen_config_file(const char *filename, int src)
                      envp, configfile + 2); /* insert $HOME/ and remove ~/ */
             set_configfile_name(tmp_config);
         }
-        if (access(configfile, 4) == -1) { /* 4 is R_OK on newer systems */
-            /* nasty sneaky attempt to read file through
-             * NetHack's setuid permissions -- this is the only
-             * place a file name may be wholly under the player's
-             * control (but SYSCF_FILE is not under the player's
-             * control so it's OK).
-             */
-            raw_printf("Access to %s denied (%d).", configfile, errno);
-            wait_synch();
-            /* fall through to standard names */
-        } else
 #endif
-        if ((fp = fopen(configfile, "r")) != (FILE *) 0) {
+        if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0) {
             return  fp;
 #if defined(UNIX) || defined(VMS)
         } else {
-            /* access() above probably caught most problems for UNIX */
             raw_printf("Couldn't open requested config file %s (%d).",
                        configfile, errno);
             wait_synch();
@@ -276,22 +288,22 @@ fopen_config_file(const char *filename, int src)
     }
     /* fall through to standard names */
 
-#if defined(MICRO) || defined(MACOS9) || defined(__BEOS__) || defined(WIN32)
+#if defined(MICRO) || defined(MAC68K) || defined(__BEOS__) || defined(WIN32)
     set_configfile_name(fqname(default_configfile, CONFIGPREFIX, 0));
-    if ((fp = fopen(configfile, "r")) != (FILE *) 0) {
+    if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0) {
         return fp;
     } else if (strcmp(default_configfile, configfile)) {
         set_configfile_name(default_configfile);
-        if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+        if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
             return fp;
     }
 #ifdef MSDOS
     set_configfile_name(fqname(backward_compat_configfile, CONFIGPREFIX, 0));
-    if ((fp = fopen(configfile, "r")) != (FILE *) 0) {
+    if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0) {
         return fp;
     } else if (strcmp(backward_compat_configfile, configfile)) {
         set_configfile_name(backward_compat_configfile);
-        if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+        if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
             return fp;
     }
 #endif
@@ -300,10 +312,10 @@ fopen_config_file(const char *filename, int src)
 #ifdef VMS
     /* no punctuation, so might be a logical name */
     set_configfile_name("nethackini");
-    if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+    if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
         return fp;
     set_configfile_name("sys$login:nethack.ini");
-    if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+    if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
         return fp;
 
     envp = nh_getenv("HOME");
@@ -314,7 +326,7 @@ fopen_config_file(const char *filename, int src)
                 !strchr(":]>/", envp[strlen(envp) - 1]) ? "/" : "",
                 "NetHack.cnf");
     set_configfile_name(tmp_config);
-    if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+    if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
         return fp;
 #else /* should be only UNIX left */
     envp = nh_getenv("HOME");
@@ -324,7 +336,7 @@ fopen_config_file(const char *filename, int src)
         Sprintf(tmp_config, "%s/%s", envp, ".nethackrc");
 
     set_configfile_name(tmp_config);
-    if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+    if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
         return fp;
 #if defined(__APPLE__) /* UNIX+__APPLE__ => OSX || MacOS */
     /* try an alternative */
@@ -337,19 +349,19 @@ fopen_config_file(const char *filename, int src)
         Snprintf(alt_config, sizeof alt_config, "%s/%s", envp,
                  "Library/Preferences/NetHack Defaults");
         set_configfile_name(alt_config);
-        if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+        if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
             return fp;
         /* may be easier for user to edit if filename has '.txt' suffix */
         Snprintf(alt_config, sizeof alt_config, "%s/%s", envp,
                  "Library/Preferences/NetHack Defaults.txt");
         set_configfile_name(alt_config);
-        if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+        if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
             return fp;
         /* couldn't open either of the alternate names; for use in
            messages, put 'configfile' back to the normal value rather than
            leaving it set to last alternate; retry open() to reset 'errno' */
         set_configfile_name(tmp_config);
-        if ((fp = fopen(configfile, "r")) != (FILE *) 0)
+        if ((fp = fopen_userfile(configfile, "r")) != (FILE *) 0)
             return fp;
     }
 #endif /*__APPLE__*/
@@ -367,7 +379,7 @@ fopen_config_file(const char *filename, int src)
         wait_synch();
     }
 #endif /* !VMS => Unix */
-#endif /* !(MICRO || MACOS9 || __BEOS__ || WIN32) */
+#endif /* !(MICRO || MAC68K || __BEOS__ || WIN32) */
     return (FILE *) 0;
 }
 
@@ -966,6 +978,19 @@ cnf_line_MAXPLAYERS(char *bufp)
 }
 
 staticfn boolean
+cnf_line_MAX_REROLL_RATE(char *bufp)
+{
+    int n = atoi(bufp);
+
+    if (n < 0 || n > 255) {
+        config_error_add("Illegal value in MAX_REROLL_RATE (maximum is 255)");
+        n = 10;
+    }
+    sysopt.maxrerollrate = n;
+    return TRUE;
+}
+
+staticfn boolean
 cnf_line_PERSMAX(char *bufp)
 {
     int n = atoi(bufp);
@@ -1346,6 +1371,7 @@ static const struct match_config_line_stmt {
     CNFL_S(SEDUCE, 6),
     CNFL_S(HIDEUSAGE, 9),
     CNFL_S(MAXPLAYERS, 10),
+    CNFL_S(MAX_REROLL_RATE, 10),
     CNFL_S(PERSMAX, 7),
     CNFL_S(PERS_IS_UID, 11),
     CNFL_S(ENTRYMAX, 8),
@@ -1849,6 +1875,22 @@ parse_conf_file(FILE *fp, boolean (*proc)(char *arg))
     free_config_sections();
 
     while (fgets(parser.inbuf, parser.inbufsz, fp)) {
+#ifdef MAC68K
+        /* Classic Mac text files use CR line endings; fgets() only
+           stops at LF, so a CR-only file is read as one long line.
+           Convert the first bare CR to LF so parse_conf_buf sees it
+           as a line ending, then seek back so the rest is re-read. */
+        if (!strchr(parser.inbuf, '\n')) {
+            char *cr = strchr(parser.inbuf, '\r');
+            if (cr) {
+                long remaining = (long) strlen(cr + 1);
+                *cr = '\n';
+                *(cr + 1) = '\0';
+                if (remaining > 0)
+                    fseek(fp, -remaining, SEEK_CUR);
+            }
+        }
+#endif
         parse_conf_buf(&parser, proc);
         if (parser.pbreak)
             break;
@@ -1956,24 +1998,6 @@ rcfile(void)
     /*[end of nethackrc handling]*/
 }
 
-void
-rcfile_interface_options(void)
-{
-    allopt_array_init();
-    disregard_all_options();
-    disregard_all_config_statements();
-    heed_this_option(opt_windowtype);
-    heed_this_option(opt_soundlib);
-    set_ignore_errors_on_unmatched();
-    ignore_statement_errors = TRUE;
-    rcfile();
-    heed_all_config_statements();
-    heed_all_options();
-    disregard_this_option(opt_windowtype);
-    disregard_this_option(opt_soundlib);
-    clear_ignore_errors_on_unmatched();
-    ignore_statement_errors = FALSE;
-}
 
 void
 heed_all_config_statements(void)
@@ -2007,7 +2031,7 @@ disregard_this_config_statement(int statement_idx)
 }
 
 void
-clear_ignore_errors_on_unmatched(void)
+clear_ignore_errors_on_unmatch(void)
 {
     ignore_errors_on_unmatched = FALSE;
 }
@@ -2023,6 +2047,162 @@ config_unmatched_ignored(void)
         return TRUE;
     return FALSE;
 }
+void
+rcfile_interface_options(void)
+{
+    allopt_array_init();
+    disregard_all_options();
+    disregard_all_config_statements();
+    heed_this_option(opt_windowtype);
+    heed_this_option(opt_soundlib);
+    set_ignore_errors_on_unmatched();
+    ignore_statement_errors = TRUE;
+    rcfile();
+    heed_all_config_statements();
+    heed_all_options();
+    disregard_this_option(opt_windowtype);
+    disregard_this_option(opt_soundlib);
+    clear_ignore_errors_on_unmatch();
+    ignore_statement_errors = FALSE;
+}
+
+void
+rcfile_only_this_option(enum opt heeded_option)
+{
+    allopt_array_init();
+    disregard_all_options();
+    disregard_all_config_statements();
+    heed_this_option(heeded_option);
+    set_ignore_errors_on_unmatched();
+    ignore_statement_errors = TRUE;
+    rcfile();
+    heed_all_config_statements();
+    heed_all_options();
+    clear_ignore_errors_on_unmatch();
+    ignore_statement_errors = FALSE;
+}
+
+void
+rcfile_only_this_statement(int statementid)
+{
+    allopt_array_init();
+    disregard_all_options();
+    disregard_all_config_statements();
+    heed_this_config_statement(statementid);
+    set_ignore_errors_on_unmatched();
+    ignore_statement_errors = TRUE;
+    rcfile();
+    heed_all_config_statements();
+    heed_all_options();
+    clear_ignore_errors_on_unmatch();
+    ignore_statement_errors = FALSE;
+}
+
+#ifdef WIN32
+extern char portable_device_path[_MAX_PATH]; /* windsys.c */
+extern boolean portable;
+
+staticfn boolean
+portable_sysconf_only_this_statement(int statementid)
+{
+    const char *exepath;
+    char portable_sysconf[_MAX_PATH];
+
+    exepath = windows_exepath();
+    if (exepath) {
+        Snprintf(portable_sysconf, sizeof portable_sysconf, "%s/sysconf",
+                 exepath);
+        if (portable_sysconf[0] && file_exists(portable_sysconf)) {
+#ifdef SYSCF
+#ifdef SYSCF_FILE
+            allopt_array_init();
+            disregard_all_options();
+            disregard_all_config_statements();
+            heed_this_config_statement(statementid);
+            set_ignore_errors_on_unmatched();
+            ignore_statement_errors = TRUE;
+
+            config_error_init(TRUE, portable_sysconf, FALSE);
+            go.opt_phase = syscf_opt;
+            (void) read_config_file(portable_sysconf, set_in_sysconf);
+            config_error_done();
+            heed_all_config_statements();
+            heed_all_options();
+            clear_ignore_errors_on_unmatch();
+            ignore_statement_errors = FALSE;
+            if (sysopt.portable_device_paths) {
+                Snprintf(portable_device_path, sizeof portable_device_path,
+                         "%s\\", exepath);
+                return TRUE;
+            }
+#endif
+#endif /* SYSCF */
+        }
+    }
+    return FALSE;
+}
+
+boolean
+check_for_portable_config(void)
+{
+    int i, target_index = -1;
+
+    for (i = 0; i < SIZE(config_line_stmt); i++) {
+        if (!strcmp(config_line_stmt[i].name, "PORTABLE_DEVICE_PATHS")) {
+            target_index = i;
+            break;
+        }
+    }
+    if (target_index >= 0) {
+        return portable_sysconf_only_this_statement(target_index);
+    }
+    return FALSE;
+}
+#endif
+
+#ifdef MSWIN_GRAPHICS
+void
+disregard_some_mswin_options(void)
+{
+    /* later for these */
+    disregard_this_option(opt_map_mode);
+    disregard_this_option(opt_font_map);
+    disregard_this_option(opt_font_menu);
+    disregard_this_option(opt_font_message);
+    disregard_this_option(opt_font_status);
+
+    disregard_this_option(opt_font_size_map);
+    disregard_this_option(opt_font_size_menu);
+    disregard_this_option(opt_font_size_message);
+    disregard_this_option(opt_font_size_status);
+}
+
+void
+rcfile_only_some_mswin_options(void)
+{
+    allopt_array_init();
+    disregard_all_options();
+    disregard_all_config_statements();
+    heed_this_option(opt_map_mode);
+    heed_this_option(opt_font_map);
+    heed_this_option(opt_font_menu);
+    heed_this_option(opt_font_message);
+    heed_this_option(opt_font_status);
+
+    heed_this_option(opt_font_size_map);
+    heed_this_option(opt_font_size_menu);
+    heed_this_option(opt_font_size_message);
+    heed_this_option(opt_font_size_status);
+    set_ignore_errors_on_unmatched();
+    ignore_statement_errors = TRUE;
+    rcfile();
+    heed_all_config_statements();
+    heed_all_options();
+    clear_ignore_errors_on_unmatch();
+    ignore_statement_errors = FALSE;
+}
+#endif /* MSWIN_GRAPHICS */
+
 #endif /* SFCTOOL */
 
 #ifdef SYSCF
@@ -2030,7 +2210,11 @@ config_unmatched_ignored(void)
 void
 assure_syscf_file(void)
 {
+#ifdef UNIX
+    FILE *fp;
+#else
     int fd;
+#endif
 
 #ifdef WIN32
     /* We are checking that the sysconf exists ... lock the path */
@@ -2045,6 +2229,14 @@ assure_syscf_file(void)
      * Some ports don't like open()'s optional third argument;
      * VMS overrides open() usage with a macro which requires it.
      */
+#ifdef UNIX
+    /* open it the same way that read_config_file() is going to */
+    if ((fp = fopen_sysconf(fqname(SYSCF_FILE, SYSCONFPREFIX, 0))) != 0) {
+        /* readable */
+        (void) fclose(fp);
+        return;
+    }
+#else    /* !UNIX */
 #ifndef VMS
 #if defined(NOCWD_ASSUMPTIONS) && defined(WIN32)
     fd = open(fqname(SYSCF_FILE, SYSCONFPREFIX, 0), O_RDONLY);
@@ -2057,8 +2249,10 @@ assure_syscf_file(void)
     if (fd >= 0) {
         /* readable */
         close(fd);
+
         return;
     }
+#endif   /* !UNIX */
 #ifndef SFCTOOL
     if (gd.deferred_showpaths)
         do_deferred_showpaths(1); /* does not return */

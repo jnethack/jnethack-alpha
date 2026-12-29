@@ -1,4 +1,4 @@
-/* NetHack 5.0	artifact.c	$NHDT-Date: 1715889721 2024/05/16 20:02:01 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.236 $ */
+/* $NHDT-Header: NetHack 5.0 artifact.c 2026/06/20_22:26:43 NetHack-5.0:1.266 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -953,7 +953,7 @@ touch_artifact(struct obj *obj, struct monst *mon)
         dmg = d((Antimagic ? 2 : 4), (self_willed ? 10 : 4));
         /* add half (maybe quarter) of the usual silver damage bonus */
         if (objects[obj->otyp].oc_material == SILVER && Hate_silver)
-            tmp = rnd(10), dmg += Maybe_Half_Phys(tmp);
+            tmp = rnd(10), dmg += Maybe_Adjust_Phys(tmp, obj->otyp);
         Sprintf(buf, "touching %s", oart->name);
         losehp(dmg, buf, KILLED_BY); /* magic damage, not physical */
         exercise(A_WIS, FALSE);
@@ -2549,7 +2549,7 @@ retouch_object(
             /* damage is somewhat arbitrary; half the usual 1d20 physical
                for silver, 1d10 magical for <foo>bane, potentially both */
             if (ag)
-                tmp = rnd(10), dmg += Maybe_Half_Phys(tmp);
+                tmp = rnd(10), dmg += Maybe_Adjust_Phys(tmp, obj->otyp);
             if (bane)
                 dmg += rnd(10);
             Sprintf(buf, "handling %s", what);

@@ -1,4 +1,4 @@
-/* NetHack 5.0	ball.c	$NHDT-Date: 1596498150 2020/08/03 23:42:30 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.51 $ */
+/* $NHDT-Header: NetHack 5.0 ball.c 2026/06/20_22:26:43 NetHack-5.0:1.80 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) David Cohrs, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -61,7 +61,7 @@ ballfall(void)
             } else if (flags.verbose)
                 pline("%s does not protect you.", Yname2(uarmh));
         }
-        losehp(Maybe_Half_Phys(dmg), "crunched in the head by an iron ball",
+        losehp(Maybe_Adjust_Phys(dmg, HEAVY_IRON_BALL), "crunched in the head by an iron ball",
                NO_KILLER_PREFIX);
     }
 }
@@ -808,7 +808,8 @@ drag_ball(coordxy x, coordxy y, int *bc_control,
                     miss(xname(uball), victim);
 
             } /* now check again in case mon died */
-            if (!m_at(uchain->ox, uchain->oy)) {
+            if (!m_at(uchain->ox, uchain->oy)
+                && in_out_region(uchain->ox, uchain->oy)) {
                 u.ux = uchain->ox;
                 u.uy = uchain->oy;
                 newsym(u.ux0, u.uy0);
@@ -820,6 +821,9 @@ drag_ball(coordxy x, coordxy y, int *bc_control,
             *ballx = uchain->ox;
             *bally = uchain->oy;
             move_bc(0, *bc_control, *ballx, *bally, *chainx, *chainy);
+            /* weirdness: you were dragged back on account of the ball falling
+             * into the pit, but if you escape the pit, the ball is "on top of"
+             * the pit and does not hinder your movement further */
             spoteffects(TRUE);
             return FALSE;
         }
@@ -916,7 +920,7 @@ drop_ball(coordxy x, coordxy y)
                     Your("%s %s is severely damaged.",
                          (side == LEFT_SIDE) ? "left" : "right",
                          body_part(LEG));
-                    losehp(Maybe_Half_Phys(2),
+                    losehp(Maybe_Adjust_Phys(2, BEARTRAP),
                            "leg damage from being pulled out of a bear trap",
                            KILLED_BY);
                 }
@@ -932,10 +936,11 @@ drop_ball(coordxy x, coordxy y)
             && (is_pool(x, y)
                 || ((t = t_at(x, y))
                     && (is_pit(t->ttyp)
-                        || is_hole(t->ttyp))))) {
+                        || is_hole(t->ttyp))))
+            && in_out_region(x, y)) {
             u.ux = x;
             u.uy = y;
-        } else {
+        } else if (in_out_region(x - u.dx, y - u.dy)) {
             u.ux = x - u.dx;
             u.uy = y - u.dy;
         }
@@ -1007,7 +1012,8 @@ drag_down(void)
     if (forward) {
         if (rn2(6)) {
             pline_The("iron ball drags you downstairs!");
-            losehp(Maybe_Half_Phys(rnd(6)),
+            /* STRANGE_OBJECT because this is not HEAVY_IRON_BALL contact */
+            losehp(Maybe_Adjust_Phys(rnd(6), STRANGE_OBJECT),
                    "dragged downstairs by an iron ball", NO_KILLER_PREFIX);
             litter();
         }
@@ -1015,14 +1021,15 @@ drag_down(void)
         if (rn2(2)) {
             Soundeffect(se_iron_ball_hits_you, 25);
             pline_The("iron ball smacks into you!");
-            losehp(Maybe_Half_Phys(rnd(20)), "iron ball collision",
+            losehp(Maybe_Adjust_Phys(rnd(20), HEAVY_IRON_BALL), "iron ball collision",
                    KILLED_BY_AN);
             exercise(A_STR, FALSE);
             dragchance -= 2;
         }
         if ((int) dragchance >= rnd(6)) {
             pline_The("iron ball drags you downstairs!");
-            losehp(Maybe_Half_Phys(rnd(3)),
+            /* STRANGE_OBJECT because this is not HEAVY_IRON_BALL contact */
+            losehp(Maybe_Adjust_Phys(rnd(3), STRANGE_OBJECT),
                    "dragged downstairs by an iron ball", NO_KILLER_PREFIX);
             exercise(A_STR, FALSE);
             litter();

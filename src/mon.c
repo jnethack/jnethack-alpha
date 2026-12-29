@@ -1,4 +1,4 @@
-/* NetHack 5.0	mon.c	$NHDT-Date: 1770949988 2026/02/12 18:33:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.621 $ */
+/* $NHDT-Header: NetHack 5.0 mon.c 2026/11/02_21:05:17 NetHack-5.0:1.643 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -1200,8 +1200,10 @@ m_calcdistress(struct monst *mtmp)
     /* gradually time out temporary problems */
     if (mtmp->mblinded && !--mtmp->mblinded)
         mtmp->mcansee = 1;
-    if (mtmp->mfrozen && !--mtmp->mfrozen)
+    if (mtmp->mfrozen && !--mtmp->mfrozen) {
         mtmp->mcanmove = 1;
+        mtmp->mtimed_sleep = 0;
+    }
     if (mtmp->mfleetim && !--mtmp->mfleetim)
         mtmp->mflee = 0;
 
@@ -1230,20 +1232,25 @@ movemon_singlemon(struct monst *mtmp)
        off the map too; gd_move() decides whether the temporary
        corridor can be removed and guard discarded (via clearing
        mon->isgd flag so that dmonsfree() will get rid of mon) */
-    if (mtmp->isgd && !mtmp->mx && !(mtmp->mstate & MON_MIGRATING)) {
+    if (PARKEDMONSTER(mtmp) && !(mtmp->mstate & MON_MIGRATING)) {
         /* parked at <0,0>; eventually isgd should get set to false */
         if (svm.moves > mtmp->mlstmv) {
             (void) gd_move(mtmp);
             mtmp->mlstmv = svm.moves;
         }
+        mtmp->movement = 0;
         return FALSE;
     }
-    if (DEADMONSTER(mtmp))
+    if (DEADMONSTER(mtmp)) {
+        mtmp->movement = 0;
         return FALSE;
+    }
 
     /* monster isn't on this map anymore */
-    if (mon_offmap(mtmp))
+    if (mon_offmap(mtmp)) {
+        mtmp->movement = 0;
         return FALSE;
+    }
 
     m_everyturn_effect(mtmp);
 
@@ -1405,18 +1412,20 @@ m_consume_obj(struct monst *mtmp, struct obj *otmp)
     } else if (otmp == uchain) {
         unpunish(); /* frees uchain */
     } else {
-        boolean deadmimic, slimer;
-        int poly, grow, heal, eyes, mstone, vis = canseemon(mtmp);
-        int corpsenm = (otmp->otyp == CORPSE ? otmp->corpsenm : NON_PM);
-
-        deadmimic = (otmp->otyp == CORPSE && (corpsenm == PM_SMALL_MIMIC
-                                              || corpsenm == PM_LARGE_MIMIC
-                                              || corpsenm == PM_GIANT_MIMIC));
-        slimer = (otmp->otyp == GLOB_OF_GREEN_SLIME);
+        short otyp = otmp->otyp;
+        int poly, grow, heal, eyes, mstone, vis = canseemon(mtmp),
+            corpsenm = ((otyp == CORPSE || otyp == EGG)
+                        ? otmp->corpsenm : NON_PM);
+        boolean deadmimic = (otyp == CORPSE
+                             && (corpsenm == PM_SMALL_MIMIC
+                                 || corpsenm == PM_LARGE_MIMIC
+                                 || corpsenm == PM_GIANT_MIMIC)),
+                slimer = (otyp == GLOB_OF_GREEN_SLIME),
+                pyroegg = (otyp == EGG && corpsenm == PM_PYROLISK);
         poly = polyfood(otmp);
         grow = mlevelgain(otmp);
         heal = mhealup(otmp);
-        eyes = (otmp->otyp == CARROT);
+        eyes = (otyp == CARROT);
         mstone = mstoning(otmp);
         delobj(otmp); /* munch */
         if (poly || slimer) {
@@ -1445,9 +1454,9 @@ m_consume_obj(struct monst *mtmp, struct obj *otmp)
             mcureblindness(mtmp, canseemon(mtmp));
         if (ispet && deadmimic)
             quickmimic(mtmp);
-        if (otmp->otyp == EGG && corpsenm == PM_PYROLISK)
+        if (pyroegg)
             explode(mtmp->mx, mtmp->my, -11, d(3, 6), 0, EXPL_FIERY);
-        if (corpsenm != NON_PM)
+        if (otyp == CORPSE && corpsenm != NON_PM)
             mon_givit(mtmp, &mons[corpsenm]);
     }
 }
@@ -1610,6 +1619,9 @@ meatobj(struct monst *mtmp) /* for gelatinous cubes */
         /* lastly, edible items; yum! */
         } else {
             /* devour */
+            boolean pyroegg = (otmp->otyp == EGG
+                               && otmp->corpsenm == PM_PYROLISK);
+
             ++count;
             if (cansee(mtmp->mx, mtmp->my)) {
                 /* (see above; distant_name() sometimes has side-effects */
@@ -1631,6 +1643,9 @@ meatobj(struct monst *mtmp) /* for gelatinous cubes */
             ptr = mtmp->data;
             if (ptr != original_ptr)
                 return !ptr ? 2 : 1;
+            /* a pyrolisk egg's explosion can burn up otmp2, so stop */
+            if (pyroegg)
+                otmp2 = (struct obj *) 0;
         }
 
         /* Engulf & devour is instant, so don't set meating */
@@ -1892,7 +1907,7 @@ mpickstuff(struct monst *mtmp)
                 /* call distant_name() for its possible side-effects even
                    if the result won't be printed; do it before the extract
                    from floor and subsequent pickup by mtmp */
-                char *otmpname = distant_name(otmp, doname);
+                char *otmpname = distant_name(otmp3, doname);
 
                 if (flags.verbose)
                     pline_mon(mtmp, "%s picks up %s.",
@@ -2296,7 +2311,7 @@ mfndpos(
                         continue;
                     data->info[cnt] |= ALLOW_U;
                 } else {
-                    if (MON_AT(nx, ny)) {
+                    if (MON_AT(nx, ny) && !(flag & IGNORE_MONSTERS)) {
                         struct monst *mtmp2 = m_at(nx, ny);
                         long mmflag = flag | mm_aggression(mon, mtmp2);
 
@@ -2785,9 +2800,9 @@ m_detach(
         shkgone(mtmp);
     if (mtmp->wormno)
         wormgone(mtmp);
+    mtmp->mstate &= ~TERRAIN_FALLOUT_MASK;
     if (In_endgame(&u.uz))
         mtmp->mstate |= MON_ENDGAME_FREE;
-
     if ((mtmp->mstate & MON_DETACH) != 0) {
         impossible("m_detach: %s is already detached?",
                    minimal_monnam(mtmp, FALSE));
@@ -3213,7 +3228,8 @@ corpse_chance(
                     There("is an explosion in your %s!", body_part(STOMACH));
                     Sprintf(svk.killer.name, "%s explosion",
                             s_suffix(pmname(mdat, Mgender(mon))));
-                    losehp(Maybe_Half_Phys(tmp), svk.killer.name,
+                    losehp(Maybe_Adjust_Phys(tmp, STRANGE_OBJECT),
+                           svk.killer.name,
                            KILLED_BY_AN);
                 } else {
                     You_hear("an explosion.");
@@ -3428,6 +3444,8 @@ set_ustuck(struct monst *mtmp)
 
     disp.botl = TRUE;
     u.ustuck = mtmp;
+    if (u.ustuck_mid)
+        u.ustuck_mid = 0;
     if (!u.ustuck) {
         u.uswallow = 0;
         u.uswldtim = 0;
@@ -3929,6 +3947,7 @@ elemental_clog(struct monst *mon)
         if (mtmp) {
             int mx = mtmp->mx, my = mtmp->my;
 
+            mtmp->mstate &= ~TERRAIN_FALLOUT_MASK;
             mtmp->mstate |= MON_OBLITERATE;
             mongone(mtmp);
             /* places in the code might still reference mtmp->mx, mtmp->my */
@@ -4048,6 +4067,7 @@ mnearto(
            but for the moment it is leaving */
         mon_leaving_level(othermon);
         othermon->mx = othermon->my = 0; /* 'othermon' is not on the map */
+        othermon->mstate &= ~TERRAIN_FALLOUT_MASK;
         othermon->mstate |= MON_OFFMAP;
     }
 
@@ -4436,6 +4456,9 @@ normal_shape(struct monst *mon)
         unsigned mcan = mon->mcan;
 
         (void) newcham(mon, &mons[mcham], NC_SHOW_MSG);
+        /* reverting might have killed it */
+        if (DEADMONSTER(mon))
+            return;
         mon->cham = NON_PM;
         /* newcham() may uncancel a polymorphing monster; override that */
         if (mcan)
@@ -4863,7 +4886,7 @@ pick_animal(void)
     /* rogue level should use monsters represented by uppercase letters
        only, but since chameleons aren't generated there (not uppercase!)
        we don't perform a lot of retries */
-    if (Is_rogue_level(&u.uz) && !isupper(monsym(&mons[res])))
+    if (Is_rogue_level(&u.uz) && !isupper((int) monsym(&mons[res])))
         res = ga.animal_list[rn2(ga.animal_list_count)];
     return res;
 }
@@ -5219,7 +5242,7 @@ select_newcham_form(struct monst *mon)
         } while (--tryct > 0 && !validspecmon(mon, mndx)
                  /* try harder to select uppercase monster on rogue level */
                  && (tryct > 40 && Is_rogue_level(&u.uz)
-                     && !isupper(monsym(&mons[mndx]))));
+                     && !isupper((int) monsym(&mons[mndx]))));
     }
     return mndx;
 }
@@ -5329,7 +5352,7 @@ newcham(
             /* for the first several tries we require upper-case on
                the rogue level (after that, we take whatever we get) */
             if (tryct > 15 && Is_rogue_level(&u.uz)
-                && mdat && !isupper(monsym(mdat)))
+                && mdat && !isupper((int) monsym(mdat)))
                 mdat = 0;
             if (mdat)
                 break;
@@ -5486,6 +5509,10 @@ newcham(
     if (!(mtmp->misc_worn_check & W_ARMG))
         mselftouch(mtmp, "No longer petrify-resistant, ",
                    !svc.context.mon_moving);
+    /* a wielded cockatrice corpse petrifies the new form outright */
+    if (DEADMONSTER(mtmp))
+        return 1; /* polymorph itself succeeded */
+    (void) maybe_set_terrain_effects(mtmp, olddata);
     check_gear_next_turn(mtmp);
 
     /* This ought to re-test can_carry() on each item in the inventory
@@ -5532,6 +5559,69 @@ newcham(
     }
 
     return 1;
+}
+
+boolean
+maybe_set_terrain_effects(struct monst *mtmp, struct permonst *oldmdat)
+{
+    struct permonst *mdat = mtmp->data;
+    boolean changed = FALSE;
+
+    /* mtmp is in liquid */
+    if (is_pool(mtmp->mx, mtmp->my) || Is_waterlevel(&u.uz)
+         || is_lava(mtmp->mx, mtmp->my)
+         || IS_FOUNTAIN(levl[mtmp->mx][mtmp->my].typ)) {
+            /* mtmp is a non-flyer/floater/levitator */
+        boolean above_water =
+                    ((is_flyer(mdat) || is_floater(mdat))
+                     && !(mtmp == u.usteed && (Flying || Levitation))),
+                was_above_water =
+                    (oldmdat
+                     && ((is_flyer(oldmdat) || is_floater(oldmdat))
+                         && !(mtmp == u.usteed && (Flying || Levitation))));
+        if (!above_water) {
+                changed = (!oldmdat || (above_water != was_above_water));
+            gp.pending_terrain_effects |= nonflyer_vs_liquid;
+            mtmp->mstate |= (long) nonflyer_vs_liquid;
+        }
+
+        /* swimmer/amphibious/breathless to something that is not */
+        if (!cant_drown(mdat)) {
+            if (!changed)
+                changed =
+                    (!oldmdat || ((cant_drown(oldmdat) != cant_drown(mdat))));
+            gp.pending_terrain_effects |= candrown_vs_liquid;
+            mtmp->mstate |= (long) candrown_vs_liquid;
+        }
+    }
+    /* TODO: handle other terrains that could be harmful to a
+       revived mon or polymorphed mon */
+
+    return changed;
+}
+
+/*
+ * The terrain is what it is, but the monster changed
+ * in some way (polymorphed or newly revived), and has
+ * been flagged as problematic with the terrain.
+ */
+void
+terrain_effects(void)
+{
+    struct monst *mtmp, *mtmp2;
+
+    for (mtmp = fmon; mtmp; mtmp = mtmp2) {
+        mtmp2 = mtmp->nmon;
+        if ((mtmp->mstate & TERRAIN_FALLOUT_MASK) != 0) {
+            /* nonflyer_vs_liquid */
+            if (!DEADMONSTER(mtmp)
+                && ((mtmp->mstate & (long) (nonflyer_vs_liquid | candrown_vs_liquid)) != 0))
+                (void) minliquid(mtmp);
+
+            /* always clear these bits, even if DEADMONSTER */
+            mtmp->mstate &= ~TERRAIN_FALLOUT_MASK;
+        }
+    }
 }
 
 /* sometimes an egg will be special */
@@ -5960,8 +6050,9 @@ adj_erinys(unsigned abuse)
         pm->mattk[2].damd = 4;
     }
 
-    /* also adjust level and difficulty */
-    pm->mlevel = min(7 + u.ualign.abuse, 50);
+    /* also adjust level and difficulty;
+       mlevel >= 50 has a special meaning, so don't exceed 49 */
+    pm->mlevel = min(7 + u.ualign.abuse, 49);
     pm->difficulty = min(10 + (u.ualign.abuse / 3), 25);
 }
 

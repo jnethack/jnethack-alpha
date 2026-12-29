@@ -1,5 +1,5 @@
--- NetHack 3.6	dungeon dungeon.lua	$NHDT-Date: 1652196135 2022/05/10 15:22:15 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.4 $
--- Copyright (c) 1990-95 by M. Stephenson
+-- $NHDT-Header: NetHack 5.0 dungeon.lua 2026/06/20_22:35:38 NetHack-5.0:1.13 $
+-- Copyright (c) 1990-1995 by M. Stephenson
 -- NetHack may be freely redistributed.  See license for details.
 --
 -- The dungeon description file.

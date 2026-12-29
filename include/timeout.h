@@ -1,4 +1,4 @@
-/* NetHack 5.0	timeout.h	$NHDT-Date: 1705087443 2024/01/12 19:24:03 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.23 $ */
+/* $NHDT-Header: NetHack 5.0 timeout.h 2026/06/20_22:26:43 NetHack-5.0:1.29 $ */
 /* Copyright 1994, Dean Luick                                     */
 /* NetHack may be freely redistributed.  See license for details. */
 

@@ -1,3 +1,5 @@
+/*   $NHDT-Header: NetHack 5.0 vidvesa.c 2026/08/04_13:38:38 NetHack-5.0:1.48 $ */
+/*   Copyright (c) Micheal Allison 2016.                            */
 /*   Copyright (c) NetHack PC Development Team 1995                 */
 /*   VESA BIOS functions copyright (c) Ray Chason 2016              */
 /*   NetHack may be freely redistributed.  See license for details. */
@@ -15,12 +17,27 @@
 #include "pctiles.h"
 #include "vesa.h"
 #include "wintty.h"
-#include "tileset.h"
 #include "font.h"
+
+#ifdef TILES_IN_GLYPHMAP
+#include "tileset.h"
+#else
+/* For the palette */
+struct Pixel {
+    unsigned char r, g, b, a;
+};
+#endif
 
 #define FIRST_TEXT_COLOR 240
 
-extern int total_tiles_used, Tile_corr, Tile_unexplored;  /* from tile.c */
+#ifdef TILES_IN_GLYPHMAP
+extern int total_tiles_used,
+           Tile_corr,
+           Tile_unexplored,
+           Tile_delimiter,
+           Tile_petmark,
+           Tile_pilemark;  /* from tile.c */
+#endif
 struct VesaCharacter {
     uint32 colour, bgcolour;
     uint32 chr;
@@ -32,13 +49,17 @@ static unsigned long vesa_ReadPixel32(unsigned x, unsigned y);
 static void vesa_WritePixel32(unsigned x, unsigned y, unsigned long color);
 static void vesa_WritePixel(unsigned x, unsigned y, unsigned color);
 static void vesa_WritePixelRow(unsigned long offset,
-                               unsigned char const *p_row, unsigned p_row_size);
+                               unsigned char const *p_row,
+                               unsigned char const *p_decal_row,
+                               unsigned p_row_size);
 static unsigned long vesa_MakeColor(struct Pixel);
 static void vesa_FillRect(unsigned left, unsigned top, unsigned width,
                           unsigned height, unsigned color);
 
+#ifdef TILES_IN_GLYPHMAP
 static void vesa_redrawmap(void);
 static void vesa_cliparound(int, int);
+#endif
 #if 0
 static void decal_packed(const struct TileImage *tile, unsigned special);
 #endif
@@ -47,7 +68,10 @@ static void vesa_SetViewPort(void);
 static boolean vesa_SetPalette(const struct Pixel *);
 static boolean vesa_SetHardPalette(const struct Pixel *);
 static boolean vesa_SetSoftPalette(const struct Pixel *);
-static void vesa_DisplayCell(int, int, int);
+#ifdef TILES_IN_GLYPHMAP
+static void vesa_DisplayCell(int, int, int, uint8_t);
+static uint8_t *add_transparent_row(uint8_t const *, uint8_t const *, unsigned, uint32_t);
+#endif
 static unsigned vesa_FindMode(unsigned long mode_addr, unsigned bits);
 static void vesa_WriteChar(uint32, int, int, uint32);
 static void vesa_WriteCharXY(uint32, int, int, uint32);
@@ -60,6 +84,10 @@ static unsigned long vesa_DoublePixels(unsigned long);
 static unsigned long vesa_TriplePixels(unsigned long);
 static void vesa_WriteStr(const char *, int, int, int, int);
 static unsigned char __far *vesa_FontPtrs(void);
+#ifdef TILES_IN_GLYPHMAP
+static unsigned char *vesa_tile(unsigned);
+static unsigned char *vesa_oview_tile(unsigned);
+#endif
 /* static void vesa_process_tile(struct TileImage *tile); */
 
 #ifdef POSITIONBAR
@@ -82,15 +110,23 @@ extern boolean inmap;           /* in the map window */
 
 static unsigned char __far *font;
 
+#ifdef TILES_IN_GLYPHMAP
 static struct map_struct {
     int glyph;
     uint32 ch;
     uint32 attr;
     unsigned special;
-    short int tileidx;
+    uint16_t tileidx;
+    uint16_t decalnum;
     int framecolor;
     int inverse;
 } map[ROWNO][COLNO]; /* track the glyphs */
+
+enum { delimdecal, petdecal, piledecal, NUMDECALS };
+static unsigned char *vesa_decals[NUMDECALS] = { 0 };
+static unsigned char *vesa_oview_decals[NUMDECALS] = { 0 };
+static unsigned char *tmptilebuf;
+static uint32_t tilebackground;
 
 #define vesa_clearmap()                                         \
     {                                                           \
@@ -103,13 +139,17 @@ static struct map_struct {
                 map[y][x].attr = 0;                             \
                 map[y][x].special = 0;                          \
                 map[y][x].tileidx = Tile_unexplored;            \
+                map[y][x].decalnum = 0;                         \
                 map[y][x].inverse = 0;                          \
             }                                                   \
     }
+#endif /* TILES_IN_GLYPHMAP */
 #define TOP_MAP_ROW 1
 
+#ifdef TILES_IN_GLYPHMAP
 static int viewport_cols = 40;
 static int viewport_rows = ROWNO;
+#endif
 
 static const struct Pixel defpalette[] = {    /* Colors for text and the position bar */
         { 0x00, 0x00, 0x00, 0xff }, /* CLR_BLACK */
@@ -156,8 +196,10 @@ static unsigned char vesa_blue_shift;
 static unsigned long vesa_palette[256];
 static unsigned vesa_char_width = 8, vesa_char_height = 16;
 static unsigned vesa_oview_width, vesa_oview_height;
+#ifdef TILES_IN_GLYPHMAP
 static unsigned char **vesa_tiles;
 static unsigned char **vesa_oview_tiles;
+#endif
 static struct BitmapFont *vesa_font;
 
 #ifdef SIMULATE_CURSOR
@@ -461,8 +503,22 @@ vesa_WritePixel(unsigned x, unsigned y, unsigned color)
 
 static void
 vesa_WritePixelRow(unsigned long offset,
-                   unsigned char const *p_row, unsigned p_row_size)
+                   unsigned char const *p_row,
+                   unsigned char const *p_decal_row,
+                   unsigned p_row_size)
 {
+#ifdef TILES_IN_GLYPHMAP
+    uint8_t *p_combined_row = NULL; /* custodial */
+
+    if (p_decal_row != NULL) {
+        p_combined_row = add_transparent_row(
+                p_row, p_decal_row, p_row_size, tilebackground);
+        p_row = p_combined_row;
+    }
+#else
+    nhUse(p_decal_row);
+#endif
+
     if (vesa_segment != 0) {
         /* Linear frame buffer in use */
         movedata(_go32_my_ds(), (unsigned)p_row, vesa_segment, offset, p_row_size);
@@ -481,6 +537,10 @@ vesa_WritePixelRow(unsigned long offset,
         }
         dosmemput(p_row + i, p_row_size - i, addr);
     }
+
+#ifdef TILES_IN_GLYPHMAP
+    free(p_combined_row);
+#endif
 }
 
 static unsigned long
@@ -531,7 +591,7 @@ vesa_FillRect(unsigned left, unsigned top, unsigned width,
     }
 
     for (y = 0; y < height; ++y) {
-        vesa_WritePixelRow(offset, p_row, p_row_size);
+        vesa_WritePixelRow(offset, p_row, NULL, p_row_size);
         offset += vesa_scan_line;
     }
 
@@ -562,8 +622,10 @@ void
 vesa_clear_screen(int colour)
 {
     vesa_FillRect(0, 0, vesa_x_res, vesa_y_res, colour);
+#ifdef TILES_IN_GLYPHMAP
     if (iflags.tile_view)
         vesa_clearmap();
+#endif
     vesa_gotoloc(0, 0); /* is this needed? */
 }
 
@@ -685,15 +747,58 @@ vesa_xputg(const glyph_info *glyphinfo, const glyph_info *bkglyphinfo UNUSED)
     uint32_t attr = (g_attribute == 0) ? attrib_gr_normal : g_attribute;
     int ry;
 
+    /* some decal initializations */
+    if (!vesa_decals[delimdecal]) {
+        vesa_decals[delimdecal] = vesa_tile(Tile_delimiter);
+        /* The first pixel in Tile_delimiter is the background color */
+        switch(vesa_pixel_bytes) {
+        case 1:
+            tilebackground = *((uint8_t *)vesa_decals[delimdecal]);
+            break;
+
+        case 2:
+            tilebackground = *((uint16_t *)vesa_decals[delimdecal]);
+            break;
+
+        case 3:
+        case 4:
+            tilebackground = *((uint32_t *)vesa_decals[delimdecal]) & 0x00FFFFFF;
+            break;
+        }
+        if (!vesa_decals[petdecal])
+            vesa_decals[petdecal] = vesa_tile(Tile_petmark);
+
+        if (!vesa_decals[piledecal])
+            vesa_decals[piledecal] = vesa_tile(Tile_pilemark);
+
+        if (!vesa_oview_decals[petdecal])
+            vesa_oview_decals[petdecal] = vesa_oview_tile(Tile_petmark);
+
+        if (!vesa_oview_decals[piledecal])
+            vesa_oview_decals[piledecal] = vesa_oview_tile(Tile_pilemark);
+    }
+
+    unsigned decalnum = ((special & MG_PET) && iflags.hilite_pet)
+                            ? petdecal
+                            : ((special & MG_OBJPILE) && iflags.hilite_pile)
+                                ? piledecal : 0;
+ 
 #ifdef ENHANCED_SYMBOLS
     if (SYMHANDLING(H_UTF8) && glyphinfo->gm.u && glyphinfo->gm.u->utf8str) {
         ch = glyphinfo->gm.u->utf32ch;
     }
 #endif
     if (vesa_pixel_size > 8 && glyphinfo->gm.customcolor != 0) {
-        /* FIXME: won't display black (0,0,0) correctly, but the background
-           is usually black anyway */
-        attr = glyphinfo->gm.customcolor | 0x80000000;
+        attr = glyphinfo->gm.customcolor;
+        if (attr & NH_BASIC_COLOR) {
+            attr &= 0x0F;
+        } else {
+            struct Pixel p;
+            p.r = (unsigned char)(attr >> 16);
+            p.g = (unsigned char)(attr >>  8);
+            p.b = (unsigned char)(attr >>  0);
+            attr = vesa_MakeColor(p) | 0x80000000;
+        }
     }
 
     row = currow;
@@ -706,6 +811,7 @@ vesa_xputg(const glyph_info *glyphinfo, const glyph_info *bkglyphinfo UNUSED)
     map[ry][col].ch = ch;
     map[ry][col].special = special;
     map[ry][col].tileidx = glyphinfo->gm.tileidx;
+    map[ry][col].decalnum = decalnum;
     map[ry][col].attr = attr;
     map[ry][col].inverse = inversed;
 
@@ -722,7 +828,7 @@ vesa_xputg(const glyph_info *glyphinfo, const glyph_info *bkglyphinfo UNUSED)
             if (!iflags.over_view && map[ry][col].special)
                 decal_packed(packcell, special);
 #endif
-            vesa_DisplayCell(glyphinfo->gm.tileidx, col - clipx, ry - clipy);
+            vesa_DisplayCell(glyphinfo->gm.tileidx, col - clipx, ry - clipy, decalnum);
             if (bkglyphinfo->framecolor != NO_COLOR) {
                 int curtypbak = cursor_type;
                 int cclr = cursor_color;
@@ -835,15 +941,20 @@ vesa_redrawmap(void)
         }
     } else if (iflags.over_view) {
         /* Overview mode */
-        const unsigned char *tile;
 
         p_row_width = vesa_oview_width * vesa_pixel_bytes;
         y = y_top;
         for (cy = 0; cy < ROWNO; ++cy) {
             for (py = 0; py < vesa_oview_height; ++py) {
                 for (cx = 0; cx < COLNO; ++cx) {
-                    tile = vesa_oview_tiles[map[cy][cx].tileidx];
-                    vesa_WritePixelRow(offset + p_row_width * cx, tile + p_row_width * py, p_row_width);
+                    const uint8_t *tile = vesa_oview_tile(map[cy][cx].tileidx);
+                    const uint8_t *decal = NULL;
+                    unsigned decalnum = map[cy][cx].decalnum;
+                    if (decalnum != 0 && decalnum < NUMDECALS) {
+                        decal = vesa_oview_decals[decalnum];
+                        decal += p_row_width * py;
+                    }
+                    vesa_WritePixelRow(offset + p_row_width * cx, tile + p_row_width * py, decal, p_row_width);
                 }
                 x = COLNO * vesa_oview_width;
                 if (x < vesa_x_res) {
@@ -855,15 +966,20 @@ vesa_redrawmap(void)
         }
     } else {
         /* Normal tiled mode */
-        const unsigned char *tile;
 
         p_row_width = iflags.wc_tile_width * vesa_pixel_bytes;
         y = y_top;
         for (cy = clipy; cy <= (unsigned) clipymax && cy < ROWNO; ++cy) {
             for (py = 0; py < (unsigned) iflags.wc_tile_height; ++py) {
                 for (cx = clipx; cx <= (unsigned) clipxmax && cx < COLNO; ++cx) {
-                    tile = vesa_tiles[map[cy][cx].tileidx];
-                    vesa_WritePixelRow(offset + p_row_width * (cx - clipx), tile + p_row_width * py, p_row_width);
+                    const uint8_t *tile = vesa_tile(map[cy][cx].tileidx);
+                    const uint8_t *decal = NULL;
+                    unsigned decalnum = map[cy][cx].decalnum;
+                    if (decalnum != 0 && decalnum < NUMDECALS) {
+                        decal = vesa_decals[decalnum];
+                        decal += p_row_width * py;
+                    }
+                    vesa_WritePixelRow(offset + p_row_width * (cx - clipx), tile + p_row_width * py, decal, p_row_width);
                 }
                 x = (cx - clipx) * iflags.wc_tile_width;
                 if (x < vesa_x_res) {
@@ -884,6 +1000,7 @@ vesa_redrawmap(void)
 #endif /* TILES_IN_GLYPHMAP && CLIPPING */
 
 
+#ifdef TILES_IN_GLYPHMAP
 void
 vesa_userpan(enum vga_pan_direction pan)
 {
@@ -1031,6 +1148,7 @@ decal_packed(const struct TileImage *gp, unsigned special)
     }
 }
 #endif
+#endif /* TILES_IN_GLYPHMAP */
 
 DISABLE_WARNING_FORMAT_NONLITERAL
 
@@ -1046,9 +1164,9 @@ vesa_Init(void)
 {
     static boolean inited = FALSE;
     const struct Pixel *paletteptr;
-    unsigned i;
-    unsigned num_pixels, num_oview_pixels;
+#ifdef TILES_IN_GLYPHMAP
     const char *tile_file;
+#endif
     const char *font_name;
     int tilefailure = 0;
 
@@ -1082,11 +1200,16 @@ vesa_Init(void)
         /* term_clear_screen() */ /* not vesa_clear_screen() */
         return;
     }
+    paletteptr = get_palette();
+#else
+    /* This isn't actually used; it just keeps paletteptr from being NULL,
+     * so an 8 bit color mode will work */
+    paletteptr = defpalette;
 #endif
 
     vesa_mode = 0xFFFF; /* might want an 8 bit mode after loading tiles */
     vesa_detect();
-    if (vesa_mode == 0xFFFF || (vesa_pixel_size == 8 && get_palette() == NULL)) {
+    if (vesa_mode == 0xFFFF || (vesa_pixel_size == 8 && paletteptr == NULL)) {
         raw_printf("%s (%d)", "Reverting to TTY mode, no VESA mode available.",
                    tilefailure);
         wait_synch();
@@ -1101,36 +1224,26 @@ vesa_Init(void)
 
     vesa_SwitchMode(vesa_mode);
     vesa_SetViewPort();
+#ifdef TILES_IN_GLYPHMAP
     windowprocs.win_cliparound = vesa_cliparound;
+#endif
     if (vesa_pixel_size > 8) {
         windowprocs.wincap2 |= WC2_EXTRACOLORS;
     }
 #ifdef TILES_IN_GLYPHMAP
-    paletteptr = get_palette();
     iflags.tile_view = TRUE;
     iflags.over_view = FALSE;
-#else
-    paletteptr = defpalette;
 #endif
     vesa_SetPalette(paletteptr);
     g_attribute = attrib_gr_normal;
     font = vesa_FontPtrs();
     term_clear_screen();
+#ifdef TILES_IN_GLYPHMAP
     clipx = 0;
     clipxmax = clipx + (viewport_cols - 1);
     clipy = 0;
     clipymax = clipy + (viewport_rows - 1);
-
-    /* Set the size of the tiles for the overview mode */
-    vesa_oview_width = vesa_x_res / COLNO;
-    if (vesa_oview_width > (unsigned) iflags.wc_tile_width) {
-        vesa_oview_width = (unsigned) iflags.wc_tile_width;
-    }
-    vesa_oview_height = (vesa_y_res - (TOP_MAP_ROW + 4) * vesa_char_height)
-                      / ROWNO;
-    if (vesa_oview_height > (unsigned) iflags.wc_tile_height) {
-        vesa_oview_height = (unsigned) iflags.wc_tile_height;
-    }
+#endif
 
     /* Load a font of size appropriate to the screen size */
     if (vesa_x_res >= 1280 && vesa_y_res >= 960)
@@ -1175,32 +1288,50 @@ vesa_Init(void)
         vesa_char_width = vesa_char_height / 2;
     }
 
+    vesa_SetViewPort();
+
+    /* Set the size of the tiles for the overview mode */
+    vesa_oview_width = vesa_x_res / COLNO;
+    if (vesa_oview_width > (unsigned) iflags.wc_tile_width) {
+        vesa_oview_width = (unsigned) iflags.wc_tile_width;
+    }
+    vesa_oview_height = (vesa_y_res - (TOP_MAP_ROW + 5) * vesa_char_height)
+                      / ROWNO;
+    if (vesa_oview_height > (unsigned) iflags.wc_tile_height) {
+        vesa_oview_height = (unsigned) iflags.wc_tile_height;
+    }
+
     /* Process tiles for the current video mode */
+#ifdef TILES_IN_GLYPHMAP
     vesa_tiles = (unsigned char **) alloc(total_tiles_used * sizeof(void *));
+    memset(vesa_tiles, 0, total_tiles_used * sizeof(void *));
     vesa_oview_tiles = (unsigned char **) alloc(total_tiles_used * sizeof(void *));
-    num_pixels = iflags.wc_tile_width * iflags.wc_tile_height;
-    num_oview_pixels = vesa_oview_width * vesa_oview_height;
+    memset(vesa_oview_tiles, 0, total_tiles_used * sizeof(void *));
     set_tile_type(vesa_pixel_size > 8);
-    for (i = 0; i < (unsigned) total_tiles_used; ++i) {
-        const struct TileImage *tile = get_tile(i);
-        struct TileImage *ov_tile = stretch_tile(tile, vesa_oview_width, vesa_oview_height);
+#endif
+}
+
+RESTORE_WARNING_FORMAT_NONLITERAL
+
+#ifdef TILES_IN_GLYPHMAP
+/* Return processed pixels for a normal tile */
+static unsigned char *
+vesa_tile(unsigned index)
+{
+    if (vesa_tiles[index] == NULL) {
+        unsigned num_pixels = iflags.wc_tile_width * iflags.wc_tile_height;
+        const struct TileImage *tile = get_tile(index);
         unsigned j;
         unsigned char *t_img = (unsigned char *) alloc(num_pixels * vesa_pixel_bytes);
-        unsigned char *ot_img = (unsigned char *) alloc(num_oview_pixels * vesa_pixel_bytes);
-        vesa_tiles[i] = t_img;
-        vesa_oview_tiles[i] = ot_img;
+        vesa_tiles[index] = t_img;
         switch (vesa_pixel_bytes) {
         case 1:
             memcpy(t_img, tile->indexes, num_pixels);
-            memcpy(ot_img, ov_tile->indexes, num_oview_pixels);
             break;
 
         case 2:
             for (j = 0; j < num_pixels; ++j) {
                 ((uint16_t *)t_img)[j] = vesa_MakeColor(tile->pixels[j]);
-            }
-            for (j = 0; j < num_oview_pixels; ++j) {
-                ((uint16_t *)ot_img)[j] = vesa_MakeColor(ov_tile->pixels[j]);
             }
             break;
 
@@ -1211,6 +1342,42 @@ vesa_Init(void)
                 t_img[3*j + 1] = (color >>  8) & 0xFF;
                 t_img[3*j + 2] = (color >> 16) & 0xFF;
             }
+            break;
+
+        case 4:
+            for (j = 0; j < num_pixels; ++j) {
+                ((uint32_t *)t_img)[j] = vesa_MakeColor(tile->pixels[j]);
+            }
+            break;
+        }
+    }
+
+    return vesa_tiles[index];
+}
+
+/* Return processed pixels for an overview tile */
+static unsigned char *
+vesa_oview_tile(unsigned index)
+{
+    if (vesa_oview_tiles[index] == NULL) {
+        unsigned num_oview_pixels = vesa_oview_width * vesa_oview_height;
+        const struct TileImage *tile = get_tile(index);
+        struct TileImage *ov_tile = stretch_tile(tile, vesa_oview_width, vesa_oview_height);
+        unsigned j;
+        unsigned char *ot_img = (unsigned char *) alloc(num_oview_pixels * vesa_pixel_bytes);
+        vesa_oview_tiles[index] = ot_img;
+        switch (vesa_pixel_bytes) {
+        case 1:
+            memcpy(ot_img, ov_tile->indexes, num_oview_pixels);
+            break;
+
+        case 2:
+            for (j = 0; j < num_oview_pixels; ++j) {
+                ((uint16_t *)ot_img)[j] = vesa_MakeColor(ov_tile->pixels[j]);
+            }
+            break;
+
+        case 3:
             for (j = 0; j < num_oview_pixels; ++j) {
                 unsigned long color = vesa_MakeColor(ov_tile->pixels[j]);
                 ot_img[3*j + 0] =  color        & 0xFF;
@@ -1220,9 +1387,6 @@ vesa_Init(void)
             break;
 
         case 4:
-            for (j = 0; j < num_pixels; ++j) {
-                ((uint32_t *)t_img)[j] = vesa_MakeColor(tile->pixels[j]);
-            }
             for (j = 0; j < num_oview_pixels; ++j) {
                 ((uint32_t *)ot_img)[j] = vesa_MakeColor(ov_tile->pixels[j]);
             }
@@ -1230,15 +1394,16 @@ vesa_Init(void)
         }
         free_tile(ov_tile);
     }
-    free_tiles();
-}
 
-RESTORE_WARNING_FORMAT_NONLITERAL
+    return vesa_oview_tiles[index];
+}
+#endif /* TILES_IN_GLYPHMAP */
 
 /* Set the size of the map viewport */
 static void
 vesa_SetViewPort(void)
 {
+#ifdef TILES_IN_GLYPHMAP
     unsigned y_reserved = (TOP_MAP_ROW + 5) * vesa_char_height;
     unsigned y_map = vesa_y_res - y_reserved;
 
@@ -1246,6 +1411,7 @@ vesa_SetViewPort(void)
     viewport_rows = y_map / iflags.wc_tile_height;
     if (viewport_cols > COLNO) viewport_cols = COLNO;
     if (viewport_rows > ROWNO) viewport_rows = ROWNO;
+#endif
 }
 
 /*
@@ -1297,6 +1463,7 @@ vesa_SwitchMode(unsigned mode)
 void
 vesa_Finish(void)
 {
+#ifdef TILES_IN_GLYPHMAP
     int i;
 
     for (i = 0; i < total_tiles_used; ++i) {
@@ -1305,6 +1472,10 @@ vesa_Finish(void)
     }
     free(vesa_tiles);
     free(vesa_oview_tiles);
+    free_tiles();
+    if (tmptilebuf)
+        free((genericptr_t) tmptilebuf), tmptilebuf = 0;
+#endif
     vesa_SwitchMode(MODETEXT);
     windowprocs.win_cliparound = tty_cliparound;
     g_attribute = attrib_text_normal;
@@ -1739,7 +1910,7 @@ vesa_WriteTextRow(int pixx, int pixy, struct VesaCharacter const *t_row,
                 }
             }
         }
-        vesa_WritePixelRow(offset, p_row, p_row_width);
+        vesa_WritePixelRow(offset, p_row, NULL, p_row_width);
         offset += vesa_scan_line;
     }
     free(p_row);
@@ -1853,22 +2024,25 @@ vesa_TriplePixels(unsigned long fnt)
  * not the x,y pixel location.
  *
  */
+#ifdef TILES_IN_GLYPHMAP
 static void
-vesa_DisplayCell(int tilenum, int col, int row)
+vesa_DisplayCell(int tilenum, int col, int row, uint8_t decalnum)
 {
     unsigned char const *tile;
     unsigned t_width, t_height;
     unsigned char const *tptr;
+
     int /* px, */ py, pixx, pixy;
     unsigned long offset;
     unsigned p_row_width;
+    unsigned char const *decal;
 
     if (iflags.over_view) {
-        tile = vesa_oview_tiles[tilenum];
+        tile = vesa_oview_tile(tilenum);
         t_width = vesa_oview_width;
         t_height = vesa_oview_height;
     } else {
-        tile = vesa_tiles[tilenum];
+        tile = vesa_tile(tilenum);
         t_width = iflags.wc_tile_width;
         t_height = iflags.wc_tile_height;
     }
@@ -1880,14 +2054,116 @@ vesa_DisplayCell(int tilenum, int col, int row)
     pixx += vesa_x_center;
     pixy += vesa_y_center;
     offset = pixy * (unsigned long)vesa_scan_line + pixx * vesa_pixel_bytes;
+    if (decalnum != 0 && decalnum < NUMDECALS) {
+        if (iflags.over_view) {
+            decal = vesa_oview_decals[decalnum];
+        } else {
+            decal = vesa_decals[decalnum];
+        }
+    } else {
+        decal = NULL;
+    }
     tptr = tile;
 
     for (py = 0; py < (int) t_height; ++py) {
-        vesa_WritePixelRow(offset, tptr, p_row_width);
+        vesa_WritePixelRow(offset, tptr, decal, p_row_width);
         offset += vesa_scan_line;
         tptr += p_row_width;
+        if (decal != NULL) {
+            decal += p_row_width;
+        }
     }
 }
+
+/* Overlay a transparent row onto the given pixel row */
+/* Return an allocated buffer containing the overlaid row */
+/* The caller is responsible for freeing the returned row */
+static uint8_t *
+add_transparent_row(
+        uint8_t const *p_row,
+        uint8_t const *p_overlay,
+        unsigned p_row_size,
+        uint32_t transparent_pixel)
+{
+    /* 
+     * ignore the "background" pixels in decal,
+     * which is identified by the delim tile in the stock
+     * tile set which is 100% background.
+     */
+    uint8_t *p_combined_row = (uint8_t *) alloc(p_row_size);
+    switch(vesa_pixel_bytes) {
+        case 1: {
+                uint8_t *t1 = (uint8_t *) p_row,
+                        *t2 = (uint8_t *) p_overlay,
+                        *t3 = (uint8_t *) p_combined_row;
+
+                for (unsigned i = 0; i < p_row_size; i += vesa_pixel_bytes) {
+                    *t3 = (*t2 != transparent_pixel) ? *t2 : *t1;
+                    ++t1;
+                    ++t2;
+                    ++t3;
+                }
+            }
+            break;
+        case 2: {
+                uint16_t *t1 = (uint16_t *) p_row,
+                         *t2 = (uint16_t *) p_overlay,
+                         *t3 = (uint16_t *) p_combined_row;
+
+                for (unsigned i = 0; i < p_row_size; i += vesa_pixel_bytes) {
+                    *t3 = (*t2 != transparent_pixel) ? *t2 : *t1;
+                    ++t1;
+                    ++t2;
+                    ++t3;
+                }
+            }
+            break;
+        case 3: {
+                uint8_t *t1 = (uint8_t *) p_row,
+                        *t2 = (uint8_t *) p_overlay,
+                        *t3 = (uint8_t *) p_combined_row;
+                for (unsigned i = 0; i < p_row_size; i += vesa_pixel_bytes) {
+                    uint32_t pix = ((uint32_t) t2[2] << 16)
+                                 | ((uint32_t) t2[1] <<  8)
+                                 | ((uint32_t) t2[0] <<  0);
+
+                    if (pix != transparent_pixel) {
+                        t3[0] = t2[0];
+                        t3[1] = t2[1];
+                        t3[2] = t2[2];
+                    } else {
+                        t3[0] = t1[0];
+                        t3[1] = t1[1];
+                        t3[2] = t1[2];
+                    }
+                    t1 += 3;
+                    t2 += 3;
+                    t3 += 3;
+                }
+            }
+            break;
+        case 4: {
+                uint32_t *t1 = (uint32_t *) p_row,
+                         *t2 = (uint32_t *) p_overlay,
+                         *t3 = (uint32_t *) p_combined_row;
+
+                for (unsigned i = 0; i < p_row_size; i += vesa_pixel_bytes) {
+                    *t3 = ((*t2 & 0x00FFFFFF) != transparent_pixel) ? *t2 : *t1;
+                    ++t1;
+                    ++t2;
+                    ++t3;
+                }
+            }
+            break;
+        default:
+            /* This isn't supposed to happen */
+            memcpy(p_combined_row, p_row, p_row_size);
+            break;
+    }
+
+    return p_combined_row;
+}
+#endif /* TILES_IN_GLYPHMAP */
 
 /*
  * Write the character string pointed to by 's', whose maximum length
@@ -1965,6 +2241,8 @@ vesa_SetHardPalette(const struct Pixel *palette)
         p2[i*4 + 1] = palette[i].g >> shift;
         p2[i*4 + 2] = palette[i].r >> shift;
     }
+#else
+    nhUse(palette);
 #endif
     for (i = FIRST_TEXT_COLOR; i < 256; ++i) {
         p2[i*4 + 0] = defpalette[i-FIRST_TEXT_COLOR].b >> shift;
@@ -2033,6 +2311,8 @@ vesa_SetSoftPalette(const struct Pixel *palette)
             ++p;
         }
     }
+#else
+    nhUse(palette);
 #endif
     p = defpalette;
     for (i = FIRST_TEXT_COLOR; i < 256; ++i) {
@@ -2155,17 +2435,25 @@ positionbar(void)
 void
 vesa_DrawCursor(void)
 {
+#ifdef TILES_IN_GLYPHMAP
     static boolean last_inmap = FALSE;
+#endif
     unsigned x, y, left, top, right, bottom, width, height;
+#ifdef TILES_IN_GLYPHMAP
     boolean isrogue = Is_rogue_level(&u.uz);
     boolean halfwidth =
         (isrogue || iflags.over_view || iflags.traditional_view || !inmap);
+#else
+    const boolean halfwidth = TRUE;
+#endif
     int curtyp;
 
+#ifdef TILES_IN_GLYPHMAP
     if (inmap && !last_inmap) {
         vesa_redrawmap();
     }
     last_inmap = inmap;
+#endif
 
     if (!cursor_type && inmap)
         return; /* CURSOR_INVIS - nothing to do */
@@ -2188,9 +2476,12 @@ vesa_DrawCursor(void)
         y -= clipy;
     }
     /* convert to pixels */
+#ifdef TILES_IN_GLYPHMAP
     if (!inmap || iflags.traditional_view) {
+#endif
         width = vesa_char_width;
         height = vesa_char_height;
+#ifdef TILES_IN_GLYPHMAP
     } else if (iflags.over_view) {
         width = vesa_oview_width;
         height = vesa_oview_height;
@@ -2198,6 +2489,7 @@ vesa_DrawCursor(void)
         width = iflags.wc_tile_width;
         height = iflags.wc_tile_height;
     }
+#endif
     left = x * width  + vesa_x_center;
     top  = y * height + vesa_y_center;
     if (y >= TOP_MAP_ROW) {
@@ -2271,9 +2563,13 @@ void
 vesa_HideCursor(void)
 {
     unsigned x, y, left, top, width, height;
+#ifdef TILES_IN_GLYPHMAP
     boolean isrogue = Is_rogue_level(&u.uz);
     boolean halfwidth =
         (isrogue || iflags.over_view || iflags.traditional_view || !inmap);
+#else
+    const boolean halfwidth = TRUE;
+#endif
 
     if (!cursor_type && inmap)
         return; /* CURSOR_INVIS - nothing to do */
@@ -2292,9 +2588,12 @@ vesa_HideCursor(void)
         y -= clipy;
     }
     /* convert to pixels */
+#ifdef TILES_IN_GLYPHMAP
     if (!inmap || iflags.traditional_view) {
+#endif
         width = vesa_char_width;
         height = vesa_char_height;
+#ifdef TILES_IN_GLYPHMAP
     } else if (iflags.over_view) {
         width = vesa_oview_width;
         height = vesa_oview_height;
@@ -2302,6 +2601,7 @@ vesa_HideCursor(void)
         width = iflags.wc_tile_width;
         height = iflags.wc_tile_height;
     }
+#endif
     left = x * width  + vesa_x_center;
     top  = y * height + vesa_y_center;
     if (y >= TOP_MAP_ROW) {

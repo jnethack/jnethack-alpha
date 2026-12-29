@@ -1,4 +1,4 @@
-/* NetHack 5.0	sndprocs.h	$NHDT-Date: 1725653015 2024/09/06 20:03:35 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.26 $ */
+/* $NHDT-Header: NetHack 5.0 sndprocs.h 2026/09/30_14:47:34 NetHack-5.0:1.32 $ */
 /* Copyright (c) Michael Allison, 2022                                */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -37,6 +37,9 @@ enum soundlib_ids {
 #ifdef SND_LIB_QTSOUND
     soundlib_qtsound,
 #endif
+#ifdef SND_LIB_MAC68KSOUND
+    soundlib_mac68ksound,
+#endif
     soundlib_notused
 };
 
@@ -50,6 +53,11 @@ struct sound_procs {
     void (*sound_soundeffect)(char *desc, int32_t, int32_t volume);
     void (*sound_hero_playnotes)(int32_t instrument, const char *str,
                                  int32_t volume);
+    /* note: when implementing this for a potentially setuid/setgid install,
+       it will by default have NetHack's permissions, but should open filename
+       with the user's permissions instead (which may involve dropping
+       permissions after forking, or temporarily dropping them to read the
+       file0 */
     void (*sound_play_usersound)(char *filename, int32_t volume, int32_t idx);
     void (*sound_ambience)(int32_t ambience_action, int32_t ambienceid,
                            int32_t proximity);
@@ -194,7 +202,8 @@ SoundAchievement(0, sa2_xpleveldown, level);
         || defined(SND_LIB_OPENAL) || defined(SND_LIB_SDL_MIXER) \
         || defined(SND_LIB_MINIAUDIO) || defined(SND_LIB_FMOD) \
         || defined(SND_LIB_SOUND_ESCCODES) || defined(SND_LIB_VISSOUND) \
-        || defined(SND_LIB_WINDSOUND) || defined(SND_LIB_MACSOUND)
+        || defined(SND_LIB_WINDSOUND) || defined(SND_LIB_MACSOUND) \
+        || defined(SND_LIB_MAC68KSOUND)
 
 /* shortcut for conditional code in other files */
 #define SND_LIB_INTEGRATED

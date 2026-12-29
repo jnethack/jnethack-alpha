@@ -1,4 +1,5 @@
 #!/usr/bin/env lua
+--   $NHDT-Header: NetHack 5.0 makefont.lua 2026/06/11_03:14:09 NetHack-5.0:1.4 $
 --   Copyright (c) 2016, 2022 Ray Chason
 --   NetHack may be freely redistributed.  See license for details.
 
@@ -220,6 +221,9 @@ end
 for i = 1, next_pos-1 do
     glyph = font[i]
     for j = 1, #glyph.code do
+        if j ~= 1 then
+            outfile:write("\xFE")
+        end
         outfile:write(utf8.char(glyph.code[j]))
     end
     outfile:write("\xFF")

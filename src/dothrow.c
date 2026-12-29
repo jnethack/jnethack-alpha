@@ -1,4 +1,4 @@
-/* NetHack 5.0	dothrow.c	$NHDT-Date: 1737343372 2025/01/19 19:22:52 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.300 $ */
+/* $NHDT-Header: NetHack 5.0 dothrow.c 2026/06/20_16:30:46 NetHack-5.0:1.321 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -779,7 +779,7 @@ hurtle_step(genericptr_t arg, coordxy x, coordxy y)
     boolean may_pass = TRUE, via_jumping, stopping_short;
     struct trap *ttmp;
     struct rm *lev;
-    int ltyp, dmg = 0;
+    int ltyp, dmg = 0, otyp = 0;
 
     if (!isok(x, y)) {
         You_feel("the spirits holding you back.");
@@ -789,6 +789,7 @@ hurtle_step(genericptr_t arg, coordxy x, coordxy y)
     } else if (*range == 0) {
         return FALSE; /* previous step wants to stop now */
     }
+    nhUse(otyp);
     via_jumping = (EWwalking & I_SPECIAL) != 0L;
     stopping_short = (via_jumping && *range < 2);
     lev = &levl[x][y];
@@ -810,9 +811,11 @@ hurtle_step(genericptr_t arg, coordxy x, coordxy y)
                 You("hit the door frame!");
             pline("Ouch!");
         } else if (ltyp == IRONBARS) {
+            otyp = IRON;
             why = "crashing into iron bars";
             You("crash into some iron bars.  Ouch!");
         } else if ((obj = sobj_at(BOULDER, x, y)) != 0) {
+            otyp = MINERAL;
             why = "bumping into a boulder";
             You("bump into a %s.  Ouch!", xname(obj));
         }  else if (!may_pass) {
@@ -833,7 +836,7 @@ hurtle_step(genericptr_t arg, coordxy x, coordxy y)
         }
         if (why) {
             dmg = rnd(2 + *range);
-            losehp(Maybe_Half_Phys(dmg), why, KILLED_BY);
+            losehp(Maybe_Adjust_Phys(dmg, otyp), why, KILLED_BY);
             wake_nearto(x, y, 10);
             return FALSE;
         }
@@ -1377,7 +1380,7 @@ toss_up(struct obj *obj, boolean hitsroof)
             dmg += u.udaminc;
         if (dmg < 0)
             dmg = 0; /* beware negative rings of increase damage */
-        dmg = Maybe_Half_Phys(dmg);
+        dmg = Maybe_Adjust_Phys(dmg, otyp);
 
         if (uarmh) {
             /* note: 'harmless' and 'petrifier' are mutually exclusive */
@@ -1437,7 +1440,8 @@ throwing_weapon(struct obj *obj)
                       || obj->otyp == WAR_HAMMER || obj->otyp == AKLYS);
 }
 
-/* the currently thrown object is returning to you (not for boomerangs) */
+/* the currently thrown object is returning to you (not for boomerangs
+   or tethered weapons) */
 staticfn void
 sho_obj_return_to_u(struct obj *obj)
 {
@@ -1505,6 +1509,86 @@ throwit_mon_hit(struct obj *obj, struct monst *mon)
     return FALSE;
 }
 
+void
+calc_othrow_ranges(struct obj *obj, enum toss_types toss_type,
+                  const struct throw_and_return_weapon *arw,
+                  boolean tethered_weapon,
+                  int *range, int *urange)
+{
+    int throw_units;
+    boolean crossbowing =
+        (toss_type == launcher_fired_ammo && weapon_type(uwep) == P_CROSSBOW);
+
+    /* crossbow range is independent of strength */
+    throw_units = (crossbowing ? 18 : (int) ACURRSTR) / 2;
+    if (toss_type == launcher_fired_ammo) {
+        if (crossbowing)
+            throw_units = BOLT_LIM;
+        else
+            throw_units++;
+    } else if (toss_type == hand_tossed_ammo && obj->oclass != GEM_CLASS) {
+        throw_units /= 2;
+    }
+
+    /* balls are easy to throw or at least roll;
+     * also, this insures the maximum range of a ball is greater
+     * than 1, so the effects from throwing attached balls are
+     * actually possible
+     */
+
+    if (obj->otyp == HEAVY_IRON_BALL)
+        *range = throw_units - (int) (obj->owt / 100);
+    else
+        *range = throw_units - (int) (obj->owt / 40);
+    if (obj == uball) {
+        if (u.ustuck)
+            *range = 1;
+        else if (*range >= 5)
+            *range = 5;
+    }
+    if (toss_type == launcher_fired_ammo) {
+        *range = throw_units;
+    }
+    if (*range < 1)
+        *range = 1;
+
+    if (Is_airlevel(&u.uz) || Levitation) {
+        *urange = throw_units;
+        /* action, reaction... */
+        *urange -= *range;
+        if (*urange < 1)
+            *urange = 1;
+        *range -= *urange;
+
+        if (*range < 1)
+            *range = 1;
+    }
+
+    if (obj->otyp == BOULDER) {
+        throw_units = 20;
+        *range = 20;  /* you must be giant */
+        if (Is_airlevel(&u.uz) || Levitation)
+            *range /= 2;
+    } else if (is_art(obj, ART_MJOLLNIR)) {
+        *range = (*range + 1) / 2; /* it's heavy */
+    } else if (tethered_weapon) {  /* primary weapon is aklys */
+        /* range of a tethered_weapon is limited by the
+           length of the attached cord [implicit aspect of item] */
+        *range = min(*range, isqrt(arw->range));
+    } else if (obj == uball && u.utrap && u.utraptype == TT_INFLOOR) {
+        *range = 1;
+    }
+    *urange = throw_units - *range;
+
+    if (Underwater) {
+        *range = 1;
+    }
+    if (*range < 1)
+        *range = 1;
+    if (*urange < 1)
+        *urange = 1;
+}
+
 /* throw an object, NB: obj may be consumed in the process */
 void
 throwit(
@@ -1515,18 +1599,23 @@ throwit(
     struct obj *oldslot) /* for thrown-and-return used with !fixinv */
 {
     struct monst *mon;
-    int range, urange;
+    int range = 0, urange = 0;
     const struct throw_and_return_weapon *arw = autoreturn_weapon(obj);
-    boolean crossbowing,
-            impaired = (Confusion || Stunned || Blind
+    boolean impaired = (Confusion || Stunned || Blind
                         || Hallucination || Fumbling),
-            tethered_weapon = (arw && arw->tethered && (wep_mask & W_WEP) != 0);
+            tethered_weapon = (arw && arw->tethered && (wep_mask & W_WEP) != 0),
+            tether_released_msg = FALSE;
+    enum toss_types toss_type =
+        (!is_ammo(obj)                    ? hand_tossed_obj
+         : (ammo_and_launcher(obj, uwep)) ? launcher_fired_ammo
+                                          : hand_tossed_ammo);
 
     gn.notonhead = FALSE; /* reset potentially stale value */
+
     if ((obj->cursed || obj->greased) && (u.dx || u.dy) && !rn2(7)) {
         boolean slipok = TRUE;
 
-        if (ammo_and_launcher(obj, uwep)) {
+        if (toss_type == launcher_fired_ammo) {
             pline("%s!", Tobjnam(obj, "misfire"));
         } else {
             /* only slip if it's greased or meant to be thrown */
@@ -1610,66 +1699,16 @@ throwit(
             return;
         }
     } else {
-        /* crossbow range is independent of strength */
-        crossbowing = (ammo_and_launcher(obj, uwep)
-                       && weapon_type(uwep) == P_CROSSBOW);
-        urange = (crossbowing ? 18 : (int) ACURRSTR) / 2;
-        /* balls are easy to throw or at least roll;
-         * also, this insures the maximum range of a ball is greater
-         * than 1, so the effects from throwing attached balls are
-         * actually possible
-         */
-        if (obj->otyp == HEAVY_IRON_BALL)
-            range = urange - (int) (obj->owt / 100);
-        else
-            range = urange - (int) (obj->owt / 40);
-        if (obj == uball) {
-            if (u.ustuck)
-                range = 1;
-            else if (range >= 5)
-                range = 5;
-        }
-        if (range < 1)
-            range = 1;
-
-        if (is_ammo(obj)) {
-            if (ammo_and_launcher(obj, uwep)) {
-                if (crossbowing)
-                    range = BOLT_LIM;
-                else
-                    range++;
-            } else if (obj->oclass != GEM_CLASS) {
-                range /= 2;
+        if (toss_type == hand_tossed_ammo) {
+            if (obj->oclass != GEM_CLASS) {
                 pline("You aren't wielding %s, so you throw your %s by %s.",
-                      an(skill_name(weapon_type(obj))),
-                      weapon_descr(obj),
+                      an(skill_name(weapon_type(obj))), weapon_descr(obj),
                       body_part(HAND));
             }
         }
-
-        if (Is_airlevel(&u.uz) || Levitation) {
-            /* action, reaction... */
-            urange -= range;
-            if (urange < 1)
-                urange = 1;
-            range -= urange;
-            if (range < 1)
-                range = 1;
-        }
-
-        if (obj->otyp == BOULDER)
-            range = 20; /* you must be giant */
-        else if (is_art(obj, ART_MJOLLNIR))
-            range = (range + 1) / 2; /* it's heavy */
-        else if (tethered_weapon) /* primary weapon is aklys */
-            /* range of a tethered_weapon is limited by the
-               length of the attached cord [implicit aspect of item] */
-            range = min(range, isqrt(arw->range));
-        else if (obj == uball && u.utrap && u.utraptype == TT_INFLOOR)
-            range = 1;
-
-        if (Underwater)
-            range = 1;
+        calc_othrow_ranges(obj, toss_type,
+                          arw, tethered_weapon,
+                          &range, &urange);
 
         mon = bhit(u.dx, u.dy, range,
                    tethered_weapon ? THROWN_TETHERED_WEAPON : THROWN_WEAPON,
@@ -1685,8 +1724,14 @@ throwit(
             /* bhit display cleanup was left with this caller
                for tethered_weapon, but clean it up now since
                we're about to return */
-            if (tethered_weapon)
+            if (tethered_weapon) {
+                if (!tether_released_msg) {
+                    pline("The tether comes off your %s.",
+                           body_part(ARM));
+                    tether_released_msg = TRUE;
+                }
                 tmp_at(DISP_END, 0);
+            }
             throwit_return(FALSE);
             return;
         }
@@ -1699,8 +1744,14 @@ throwit(
 
     if (!gt.thrownobj) {
         /* missile has already been handled */
-        if (tethered_weapon)
+        if (tethered_weapon) {
+            if (!tether_released_msg) {
+                pline("The tether comes off your %s.",
+                       body_part(ARM));
+                tether_released_msg = TRUE;
+            }
             tmp_at(DISP_END, 0);
+        }
     } else if (u.uswallow && !iflags.returning_missile) {
         swallowit(obj);
         return;
@@ -1729,46 +1780,88 @@ throwit(
                 } else {
                     int dmg = rn2(2);
 
+                    if (tethered_weapon) {
+                        /* It's tethered, so it usually returns to your
+                         * inventory, despite impairment */
+                        obj = addinv_before(obj, oldslot);
+                        encumber_msg();
+                        /* addinv autoquivers an aklys if quiver is empty;
+                          if obj is quivered, remove it before wielding */
+                        if (obj->owornmask & W_QUIVER)
+                           setuqwep((struct obj *) 0);
+                        if (cansee(gb.bhitpos.x, gb.bhitpos.y))
+                           newsym(gb.bhitpos.x, gb.bhitpos.y);
+                    }
                     if (!dmg) {
-                        pline(Blind ? "%s lands %s your %s."
-                                    : "%s back to you, landing %s your %s.",
-                              Blind ? Something : Tobjnam(obj, "return"),
-                              Levitation ? "beneath" : "at",
-                              makeplural(body_part(FOOT)));
+                        if (tethered_weapon) {
+                            /* Blind mods unnecessary; you know what you threw,
+                             * and it is tethered to your arm */
+                            pline("Your tethered %s snaps back but the tether slips from your %s.",
+                                  simpleonames(obj), body_part(ARM));
+                            tether_released_msg = TRUE;
+                        } else {
+                            pline(Blind
+                                      ? "%s lands %s your %s."
+                                      : "%s back to you, landing %s your %s.",
+                                  Blind ? Something : Tobjnam(obj, "return"),
+                                  Levitation ? "beneath" : "at",
+                                  makeplural(body_part(FOOT)));
+                        }
                     } else {
                         dmg += rnd(3);
-                        pline(Blind ? "%s your %s!"
+                        if (tethered_weapon) {
+                            Your("tethered %s returns and hits your %s!",
+                                 simpleonames(obj), body_part(ARM));
+                        } else {
+                            pline(
+                                Blind
+                                    ? "%s your %s!"
                                     : "%s back toward you, hitting your %s!",
-                              Tobjnam(obj, Blind ? "hit" : "fly"),
-                              body_part(ARM));
+                                Tobjnam(obj, Blind ? "hit" : "fly"),
+                                body_part(ARM));
+                        }
                         if (obj->oartifact)
                             (void) artifact_hit((struct monst *) 0,
                                                 &gy.youmonst, obj, &dmg, 0);
-                        losehp(Maybe_Half_Phys(dmg), killer_xname(obj),
+                        losehp(Maybe_Adjust_Phys(dmg, obj->otyp), killer_xname(obj),
                                KILLED_BY);
                     }
-
-                    if (u.uswallow) {
-                        swallowit(obj);
-                        return;
+                    if (!tethered_weapon) {
+                        if (u.uswallow) {
+                            swallowit(obj);
+                            return;
+                        }
+                        if (!ship_object(obj, u.ux, u.uy, FALSE))
+                            dropy(obj);
+                    } else {
+                        if (!tether_released_msg) {
+                            pline_The("%s tether comes off your %s.",
+                                  s_suffix(simpleonames(obj)), body_part(ARM));
+                            tether_released_msg = TRUE;
+                        }
                     }
-                    if (!ship_object(obj, u.ux, u.uy, FALSE))
-                        dropy(obj);
                 }
                 throwit_return(TRUE);
                 return;
             } else {
-                if (tethered_weapon)
+                if (tethered_weapon) {
+                   if (!tether_released_msg) {
+                       pline("The tether comes off your %s.",
+                              body_part(ARM));
+                       tether_released_msg = TRUE;
+                    }
                     tmp_at(DISP_END, 0);
-                /* when this location is stepped on, the weapon will be
-                   auto-picked up due to 'obj->how_lost' of LOST_THROWN;
-                   addinv() prevents thrown Mjollnir from being placed
-                   into the quiver slot, but an aklys will end up there if
-                   that slot is empty at the time; since hero will need to
-                   explicitly rewield the weapon to get throw-and-return
-                   capability back anyway, quivered or not shouldn't matter */
-                pline("%s to return!", Tobjnam(obj, "fail"));
-
+                    /* when this location is stepped on, the weapon will be
+                       auto-picked up due to 'obj->how_lost' of LOST_THROWN;
+                       addinv() prevents thrown Mjollnir from being placed
+                       into the quiver slot, but an aklys will end up there if
+                       that slot is empty at the time; since hero will need to
+                       explicitly rewield the weapon to get throw-and-return
+                       capability back anyway, quivered or not shouldn't
+                       matter */
+                } else {
+                    pline("%s to return!", Tobjnam(obj, "fail"));
+                }
                 if (u.uswallow) {
                     swallowit(obj);
                     return;
@@ -2150,6 +2243,8 @@ thitmonst(
     }
 
     dieroll = rnd(20);
+
+    check_caitiff(mon);
 
     if (obj->oclass == WEAPON_CLASS || is_weptool(obj)
         || obj->oclass == GEM_CLASS) {

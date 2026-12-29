@@ -1,5 +1,6 @@
-/* NetHack 5.0	insight.c	$NHDT-Date: 1777004419 2026/04/23 20:20:19 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.134 $ */
+/* $NHDT-Header: NetHack 5.0 insight.c 2026/06/20_22:26:43 NetHack-5.0:1.141 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
+/* Copyright (c) Michael Allison, 2024.                           */
 /* NetHack may be freely redistributed.  See license for details. */
 
 /*
@@ -1089,6 +1090,14 @@ status_enlightenment(int mode, int final)
 
         (void) trap_predicament(predicament, final, wizard);
         if (u.usteed) { /* not `Riding' here */
+            if (!steedname) {
+                /* this can happen, so fix it */
+                steedname = (x_monnam(u.usteed,
+                                      u.usteed->mtame ? ARTICLE_YOUR : ARTICLE_THE,
+                                      (char *) 0,
+                                      (SUPPRESS_SADDLE | SUPPRESS_HALLUCINATION),
+                                      FALSE));
+            }
             Sprintf(buf, "%s%s ", anchored ? "you and " : "", steedname);
             *buf = highc(*buf);
             enl_msg(buf, (anchored ? "are " : "is "),
@@ -2181,9 +2190,9 @@ show_conduct(int final)
     }
 
     if (!u.uconduct.wishes) {
-        you_have_X("used no wishes");
+        you_have_X("attempted no wishes");
     } else {
-        Sprintf(buf, "used %ld wish%s", u.uconduct.wishes,
+        Sprintf(buf, "attempted %ld wish%s", u.uconduct.wishes,
                 (u.uconduct.wishes > 1L) ? "es" : "");
         if (u.uconduct.wisharti) {
             /* if wisharti == wishes
@@ -2204,6 +2213,11 @@ show_conduct(int final)
             Sprintf(eos(buf), "for %s)",
                     (u.uconduct.wisharti == 1L) ? "an artifact"
                                                 : "artifacts");
+        }
+        if (u.uconduct.failed_wishes) {
+            Sprintf(eos(buf), ", %ld failed wish%s",
+                    u.uconduct.failed_wishes,
+                    (u.uconduct.failed_wishes > 1L) ? "es" : "");
         }
         you_have_X(buf);
 

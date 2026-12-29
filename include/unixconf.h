@@ -1,4 +1,4 @@
-/* NetHack 5.0	unixconf.h	$NHDT-Date: 1711213886 2024/03/23 17:11:26 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.57 $ */
+/* $NHDT-Header: NetHack 5.0 unixconf.h 2026/06/10_19:52:13 NetHack-5.0:1.66 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2018. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -40,7 +40,7 @@
 #ifdef __linux__
 #define LINUX    /* Another Unix clone */
 #endif
-/* #define CYGWIN32 */ /* Unix on Win32 -- use with case sensitive defines */
+/* #define CYGWIN32 */ /* Unix on Win32 -- use with case-sensitive defines */
 /* #define GENIX */    /* Yet Another Unix Clone */
 /* #define HISX */     /* Bull Unix for XPS Machines */
 /* #define BOS */      /* Bull Open Software - Unix for DPX/2 Machines */
@@ -170,7 +170,7 @@
 #ifdef AMS
 #define AMS_MAILBOX "/Mailbox"
 #else
-#if defined(__FreeBSD__) || defined(__OpenBSD__)
+#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
 #define DEF_MAILREADER "/usr/bin/mail"
 #else
 #define DEF_MAILREADER "/usr/ucb/Mail"
@@ -331,8 +331,16 @@
 #include <sys/wait.h>
 #endif
 
+#if defined(__NetBSD__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+#define tparm2(s, x) tparm(s,x,0,0,0,0,0,0,0,0)
+#else
+#define tparm2(s, x) tparm(s,x)
+#endif
+
 #if defined(BSD) || defined(ULTRIX)
-#if !defined(DGUX) && !defined(SUNOS4)
+#if !defined(DGUX) && !defined(SUNOS4) \
+    && !defined(__NetBSD__) && !defined(__FreeBSD__) \
+    && !defined(__OpenBSD__)
 #define memcpy(d, s, n) bcopy(s, d, n)
 #define memcmp(s1, s2, n) bcmp(s2, s1, n)
 #endif

@@ -1,7 +1,8 @@
-#	NetHack Copyright (c) NetHack PC Development Team 1993 - 2006
+# $NHDT-Header: NetHack 5.0 NetHack.cnf 2018/04/25_19:21:52 NetHack-5.0:1.21 $
+#	Copyright (c) Michael Allison 2002.
+#	Copyright (c) NetHack PC Development Team 1993 - 2006
 #	NetHack may be freely redistributed.  See license for details.
 #
-# $NHDT-Date: 1524684112 2018/04/25 19:21:52 $  $NHDT-Branch: NetHack-3.6.0 $:$NHDT-Revision: 1.12 $
 #
 # A '#' at the beginning of a line means the rest of the line is a comment.
 #
@@ -30,6 +31,8 @@ OPTIONS=rawio,BIOS,symset:IBMGraphics_2,roguesymset:RogueEpyx
 #OPTIONS=video_width:1024
 #OPTIONS=video_height:768
 
+# To show markers for pets and piles if this is supported
+OPTIONS=hilite_pet,hilite_pile
 
 # If your machine is NEC PC-9800, use:
 #OPTIONS=rawio,BIOS,video:default

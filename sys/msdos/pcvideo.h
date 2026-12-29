@@ -1,4 +1,5 @@
-/* NetHack 5.0	pcvideo.h	$NHDT-Date: 1596498273 2020/08/03 23:44:33 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.11 $ */
+/* $NHDT-Header: NetHack 5.0 pcvideo.h 2020/08/03_23:44:33 NetHack-5.0:1.21 $ */
+/*   Copyright (c) Michael Allison 2002.                            */
 /*   Copyright (c) NetHack PC Development Team 1993, 1994           */
 /*   NetHack may be freely redistributed.  See license for details. */
 /*                                                                  */
@@ -237,12 +238,12 @@ extern void HideCursor(void);
 
 /* ### vidtxt.c ### */
 
+extern void txt_get_scr_size(void);
 #ifdef NO_TERMS
 extern void txt_backsp(void);
 extern void txt_clear_screen(void);
 extern void txt_cl_end(int, int);
 extern void txt_cl_eos(void);
-extern void txt_get_scr_size(void);
 extern void txt_gotoxy(int, int);
 extern int txt_monoadapt_check(void);
 extern void txt_nhbell(void);
@@ -267,7 +268,6 @@ extern void vga_show_cursor(void);
 extern void vga_DrawCursor(void);
 #endif
 extern void vga_Finish(void);
-extern char __far *vga_FontPtrs(void);
 extern void vga_get_scr_size(void);
 extern void vga_gotoloc(int, int);
 #ifdef POSITIONBAR

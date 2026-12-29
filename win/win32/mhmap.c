@@ -1,4 +1,4 @@
-/* NetHack 5.0	mhmap.c	$NHDT-Date: 1596498353 2020/08/03 23:45:53 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.85 $ */
+/* $NHDT-Header: NetHack 5.0 mhmap.c 2026/07/06_15:00:50 NetHack-5.0:1.118 $ */
 /* Copyright (C) 2001 by Alex Kompel      */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -989,7 +989,8 @@ paintGlyph(PNHMapWindow data, int i, int j, RECT * rect)
                 rgbcolor = nhcolor_to_RGB(color);
             }
         }
-        if (((data->map[i][j].gm.glyphflags & MG_PET) && iflags.hilite_pet)
+        if ((((data->map[i][j].gm.glyphflags & MG_PET) && iflags.hilite_pet)
+             || ((data->map[i][j].gm.glyphflags & MG_OBJPILE) && iflags.hilite_pile))
             || ((data->map[i][j].gm.glyphflags & (MG_DETECT | MG_BW_LAVA
                                                   | MG_BW_ICE | MG_BW_SINK
                                                   | MG_BW_ENGR)) != 0)) {

@@ -1,4 +1,4 @@
-/* NetHack 5.0	wield.c	$NHDT-Date: 1707525193 2024/02/10 00:33:13 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.110 $ */
+/* $NHDT-Header: NetHack 5.0 wield.c 2026/06/20_22:26:43 NetHack-5.0:1.126 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2009. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -262,8 +262,13 @@ ready_weapon(struct obj *wep)
 
             if ((this_shkp = shop_keeper(inside_shop(u.ux, u.uy)))
                 != (struct monst *) 0) {
-                pline("%s says \"You be careful with my %s!\"",
-                      shkname(this_shkp), xname(wep));
+                /* check msound because we don't have access to muteshk() */
+                if (!Deaf && this_shkp->data->msound > MS_ANIMAL)
+                    pline("%s %s \"You be careful with my %s!\"",
+                          shkname(this_shkp), says(), xname(wep));
+                else
+                    pline("%s looks apprehensive about your wielding %s %s.",
+                          shkname(this_shkp), mhis(this_shkp), xname(wep));
             }
         }
     }
@@ -402,7 +407,7 @@ dowield(void)
     }
 
     /* Handle no object, or object in other slot */
-    if (wep == &hands_obj) {
+    if (wep == &pseudoobj[pseudo_hands] || Is_pseudoobj(wep)) {
         wep = (struct obj *) 0;
     } else if (wep == uswapwep) {
         return doswapweapon();
@@ -534,7 +539,7 @@ doquiver_core(const char *verb) /* "ready" or "fire" */
     if (!newquiver) {
         /* Cancelled */
         return ECMD_CANCEL;
-    } else if (newquiver == &hands_obj) { /* no object */
+    } else if (Is_pseudoobj(newquiver)) { /* no object */
         /* Explicitly nothing */
         if (uquiver) {
             You("now have no ammunition readied.");

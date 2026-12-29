@@ -1,4 +1,4 @@
-# NetHack 5.0 sysconf $NHDT-Date: 1777240863 2026/04/26 22:01:03 $ $NHDT-Branch: to500 $:$NHDT-Revision: 1.47 $
+# $NHDT-Header: NetHack 5.0 sysconf 2026/09/25_13:07:53 NetHack-5.0:1.53 $
 # Copyright (c) 2015 by Kenneth Lorber, Kensington, Maryland
 # NetHack may be freely redistributed.  See license for details.
 #
@@ -9,6 +9,9 @@
 #
 # This file can also be used to set local system defaults for run-time
 # options, using the same syntax as an individual user's ./nethackrc file.
+#
+# If NetHack is installed setuid or setgid, this file only needs to be
+# readable by NetHack, not by the users who are running it.
 
 # Which users can use debug mode (aka wizard mode; accessed via '-D' command
 # line flag or OPTIONS=playmode:debug in the runtime options config file).
@@ -54,6 +57,10 @@ GENERICUSERS=play player game games nethack nethacker ec2-user
 # Setting this to any other value constructs the lock files with
 # letter and "lock" (eg. alock, block, ...)
 MAXPLAYERS=10
+
+# Limit the number of rerolls per second when using the reroll option.
+# 0 means that there is no limit on how quickly the user can reroll.
+MAX_REROLL_RATE=0
 
 # If not null, added to string "To get local support, " in the support
 # information help.
@@ -130,7 +137,7 @@ MAXPLAYERS=10
 # Only available if NetHack was compiled with DUMPLOG
 # Allows following placeholders:
 #   %% literal '%'
-#   %v version (eg. "NetHack 5.0.0-0")
+#   %v version (eg. "NetHack 5.0.1-0")
 #   %u game UID
 #   %t game start time, UNIX timestamp format
 #   %T current time, UNIX timestamp format
@@ -138,6 +145,12 @@ MAXPLAYERS=10
 #   %D current time, YYYYMMDDhhmmss format
 #   %n player name
 #   %N first character of player name
+# Dumplogs are written using the permissions of the user running NetHack (not
+# NetHack's permissions), so if you are writing them to a shared directory you
+# should set the permissions on it accordingly (world-writable + sticky bit).
+# An existing file will only be replaced if it is an ordinary file (not a
+# link) which belongs to that user.  Failure to create a dumplog is noted in
+# paniclog.
 #DUMPLOGFILE=/tmp/nethack.%n.%d.log
 
 # Number of bones file pools.
@@ -164,7 +177,7 @@ PANICTRACE_GDB=1
 PANICTRACE_LIBC=2
 
 # URL loaded for creating reports to the NetHack DevTeam
-#CRASHREPORTURL=https://nethack.org/links/cr-5.0.0.html
+#CRASHREPORTURL=https://nethack.org/links/cr-5.0.1.html
 
 # 'portable_device_paths' is only supported for Windows.  Starting with
 # 3.6.3, nethack on Windows treats the folder containing nethack.exe and

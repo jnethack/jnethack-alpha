@@ -1,4 +1,4 @@
-/* NetHack 5.0	engrave.c	$NHDT-Date: 1737345573 2025/01/19 19:59:33 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.165 $ */
+/* $NHDT-Header: NetHack 5.0 engrave.c 2026/06/20_22:26:43 NetHack-5.0:1.181 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -18,6 +18,7 @@ struct _doengrave_ctx {
     boolean disprefresh; /* TRUE if the display needs a refresh */
     boolean frosted;  /* TRUE if engraving on ice */
     boolean adding;   /* TRUE if adding to existing engraving */
+    boolean hero_told_it_vanished;
 
     int ret;          /* doengrave return value */
     int type;         /* Type of engraving made */
@@ -553,6 +554,7 @@ doengrave_ctx_init(struct _doengrave_ctx *de)
     de->zapwand = FALSE;
     de->disprefresh = FALSE;
     de->adding = FALSE;
+    de->hero_told_it_vanished = FALSE;
 
     de->ret = ECMD_OK;
     de->type = DUST;
@@ -666,17 +668,21 @@ doengrave_sfx_item_WAN(struct _doengrave_ctx *de)
     case WAN_CANCELLATION:
     case WAN_MAKE_INVISIBLE:
         if (de->oep && de->oep->engr_type != HEADSTONE) {
-            if (!Blind)
+            if (!Blind) {
                 pline_The("engraving on the %s vanishes!",
                           surface(u.ux, u.uy));
+                de->hero_told_it_vanished = TRUE;
+            }
             de->dengr = TRUE;
         }
         break;
     case WAN_TELEPORTATION:
         if (de->oep && de->oep->engr_type != HEADSTONE) {
-            if (!Blind)
+            if (!Blind) {
                 pline_The("engraving on the %s vanishes!",
                           surface(u.ux, u.uy));
+                de->hero_told_it_vanished = TRUE;
+            }
             de->teleengr = TRUE;
         }
         break;
@@ -975,12 +981,12 @@ doengrave(void)
      */
 
     de->otmp = getobj("write with", stylus_ok, GETOBJ_PROMPT);
-    if (!de->otmp) {/* otmp == &hands_obj if fingers */
+    if (!de->otmp) { /* de->otmp == &pseudoobj[pseudo_hands] if fingers */
         de->ret = ECMD_CANCEL;
         goto doengr_exit;
     }
 
-    if (de->otmp == &hands_obj) {
+    if (Is_pseudoobj(de->otmp)) {
         Strcat(strcpy(de->fbuf, "your "), body_part(FINGERTIP));
         de->writer = de->fbuf;
     } else {
@@ -1017,7 +1023,8 @@ doengrave(void)
         goto doengr_exit;
     }
     if (IS_GRAVE(levl[u.ux][u.uy].typ)) {
-        if (de->otmp == &hands_obj) { /* using only finger */
+        if (Is_pseudoobj(de->otmp)) {
+            /* using only finger */
             You("would only make a small smudge on the %s.",
                 surface(u.ux, u.uy));
             goto doengr_exit;
@@ -1060,12 +1067,28 @@ doengrave(void)
         rloc_engr(de->oep);
         de->oep->eread = 0;
         de->oep->erevealed = 0;
+        /* The old engraving indicator is probably still showing
+         * if, for example, the hero is invisible. Get rid of it
+         * right now, if the player has already been told that
+         * it vanished.
+         */
+        if (de->hero_told_it_vanished)
+            newsym(u.ux, u.uy);
+
         de->disprefresh = TRUE;
         de->oep = (struct engr *) 0;
     }
     if (de->dengr) {
         del_engr(de->oep);
         de->oep = (struct engr *) 0;
+        /* The old engraving indicator is probably still showing
+         * if, for example, the hero is invisible. Get rid of it
+         * right now, if the player has already been told that
+         * it vanished.
+         */
+        if (de->hero_told_it_vanished)
+            newsym(u.ux, u.uy);
+
         de->disprefresh = TRUE;
     }
     /* Something has changed the engraving here */
@@ -1172,16 +1195,17 @@ doengrave(void)
     doengrave_ctx_verb(de);
 
     /* Tell adventurer what is going on */
-    if (de->otmp != &hands_obj)
+    if (!Is_pseudoobj(de->otmp)) {
         You("%s the %s with %s%s.", de->everb, de->eloc,
             /* since doname() yields "N items" when quantity is more than
-               one, match that by using "1 of" rather than "one of" when
-               informing the player that the stack will be split */
+                one, match that by using "1 of" rather than "one of" when
+                informing the player that the stack will be split */
             (de->type == ENGRAVE && de->otmp->quan > 1L) ? "1 of " : "",
             doname(de->otmp));
-    else
-        You("%s the %s with your %s.",
-            de->everb, de->eloc, body_part(FINGERTIP));
+    } else {
+        You("%s the %s with your %s.", de->everb, de->eloc,
+            body_part(FINGERTIP));
+    }
 
     /* Prompt for engraving! */
     Sprintf(de->qbuf, "What do you want to %s the %s here?",
@@ -1290,7 +1314,8 @@ engrave(void)
     }
     /* Stylus might have been taken out of inventory and destroyed somehow.
      * Not safe to dereference stylus until after this. */
-    if (svc.context.engraving.stylus == &hands_obj) { /* bare finger */
+    if (Is_pseudoobj(svc.context.engraving.stylus)) {
+        /* bare finger */
         stylus = (struct obj *) 0;
     } else {
         for (stylus = gi.invent; stylus; stylus = stylus->nobj) {

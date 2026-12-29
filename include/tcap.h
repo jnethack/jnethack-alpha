@@ -1,4 +1,4 @@
-/* NetHack 5.0	tcap.h	$NHDT-Date: 1596498562 2020/08/03 23:49:22 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.12 $ */
+/* $NHDT-Header: NetHack 5.0 tcap.h 2026/06/20_22:26:43 NetHack-5.0:1.20 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1989. */
 /*-Copyright (c) Kenneth Lorber, Kensington, Maryland, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -13,8 +13,8 @@
 #endif
 
 /* might display need graphics code? */
-#if !defined(AMIGA) && !defined(TOS) && !defined(MACOS9)
-#if defined(TERMLIB) || defined(OS2) || defined(MSDOS)
+#if !defined(AMIGA) && !defined(TOS) && !defined(MAC68K)
+#if defined(TERMLIB) || defined(OS2) || defined(MSDOS) || defined(WIN32CON)
 #define ASCIIGRAPH
 #endif
 #endif

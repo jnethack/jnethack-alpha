@@ -1,4 +1,4 @@
-/* NetHack 5.0	nhlua.c	$NHDT-Date: 1769840272 2026/01/30 22:17:52 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.69 $ */
+/* $NHDT-Header: NetHack 5.0 nhlsel.c 2026/06/20_22:26:43 NetHack-5.0:1.73 $ */
 /*      Copyright (c) 2018 by Pasi Kallinen */
 /* NetHack may be freely redistributed.  See license for details. */
 

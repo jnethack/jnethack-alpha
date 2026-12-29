@@ -1,10 +1,12 @@
-Copyright (c) NetHack Development Team 1990-2024
+$NHDT-Header: NetHack 5.0 Install.windows 2026/09/25_13:07:53 NetHack-5.0:1.92 $
+Copyright (c) Michael Allison, 2026
+Copyright (c) NetHack Development Team 1990-2026
 NetHack may be freely redistributed.  See license for details.
 ==============================================================
   Instructions for compiling NetHack 5.0 on a Windows system
       (only tested on Windows 10/11 or later)
 ==============================================================
-Last revision: $NHDT-Date: 1594155895 2020/07/07 21:04:55 $
+Last revision: $NHDT-Date: 2026/09/25_13:07:53 $
 
 See file dat\History for credits and history of NetHack for Windows.
 
@@ -12,8 +14,9 @@ See file dat\History for credits and history of NetHack for Windows.
 | Download a prebuilt package of NetHack for Windows from NetHack.org   |
 \----------------------------------------------------------- -----------/
 
-  FIXME:
-
+  In your web browser, navigate to
+      https://www.nethack.org/v501/ports/download-win.html
+  and follow the instructions there.
 
 /-----------------------------------------------------------------------\
 | Build and package NetHack for Windows yourself                        |

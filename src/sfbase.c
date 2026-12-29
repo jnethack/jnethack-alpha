@@ -1,4 +1,4 @@
-/* NetHack 5.0	sfbase.c.template $NHDT-Date$  $NHDT-Branch$:$NHDT-Revision$ */
+/* $NHDT-Header: NetHack 5.0 sfbase.c 2026/06/10_19:52:13 NetHack-5.0:1.19 $ */
 /* Copyright (c) Michael Allison, 2025. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -106,7 +106,7 @@ void sf_log(NHFILE *, const char *, size_t, int, char *);
 #define Sfvalue_xint16(a) sfvalue(a)
 #endif
 
-/* not in _Generic */ 
+/* not in _Generic */
 #define Sfvalue_long(a) sfvalue_long(a)
 #define Sfvalue_ulong(a) sfvalue_ulong(a)
 #define Sfvalue_char(a, d) sfvalue_char(a, d)
@@ -195,7 +195,7 @@ void sfi_##dtyp(NHFILE *nhfp, keyw dtyp *d_##dtyp, const char *myname)          
                        complex_dump((uchar *) d_##dtyp));                       \
     }                                                                           \
 }
-  
+
 #define SF_X(xxx, dtyp) \
 void sfo_##dtyp(NHFILE *nhfp, xxx *d_##dtyp, const char *myname, int bfsz)      \
 {                                                                               \
@@ -461,7 +461,7 @@ sfvalue_genericptr(genericptr a)
 {
     static char buf[20];
 
-    Snprintf(buf, sizeof buf, "%s", 
+    Snprintf(buf, sizeof buf, "%s",
              (a == 0) ? "0" : "glorkum");
     return buf;
 }
@@ -632,7 +632,8 @@ complex_dump(uchar *a)
     for (i = 0; i < SIZE(x); ++i) {
         x[i] = *uc++;
     }
-    Snprintf(buf, sizeof buf, "%03x %03x %03x %03x %03x %03x %03x %03x %03x %03x", 
+    Snprintf(buf, sizeof buf,
+             "%03x %03x %03x %03x %03x %03x %03x %03x %03x %03x",
              x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9]);
     buf[40] = '\0';
     return buf;
@@ -743,6 +744,10 @@ void norm_ptrs_version_info(struct version_info *d_version_info);
 void norm_ptrs_vlaunchinfo(union vlaunchinfo *d_vlaunchinfo);
 void norm_ptrs_vptrs(union vptrs *d_vptrs);
 void norm_ptrs_you(struct you *d_you);
+#ifdef DEMO_UPLIFTS
+void norm_ptrs_mystruct(struct mystruct *d_mystruct);
+void norm_ptrs_mystruct_rev0(struct mystruct_rev0 *d_mystruct_rev0);
+#endif
 
 void
 norm_ptrs_any(union any *d_any UNUSED)
@@ -1037,6 +1042,17 @@ void
 norm_ptrs_rm(struct rm *d_rm UNUSED)
 {
 }
+
+#ifdef DEMO_UPLIFTS
+void
+norm_ptrs_mystruct(struct mystruct *d_mystruct UNUSED)
+{
+}
+void
+norm_ptrs_mystruct_rev0(struct mystruct_rev0 *d_mystruct_rev0 UNUSED)
+{
+}
+#endif
 
 void
 norm_ptrs_s_level(struct s_level *d_s_level UNUSED)

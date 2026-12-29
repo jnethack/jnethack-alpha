@@ -1,4 +1,5 @@
-/* NetHack 5.0	windsys.c	$NHDT-Date: 1710949760 2024/03/20 15:49:20 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.95 $ */
+/* $NHDT-Header: NetHack 5.0 windsys.c 2026/05/16_16:15:20 NetHack-5.0:1.121 $ */
+/* Copyright (c) Michael Allison, 2026 */
 /* Copyright (c) NetHack PC Development Team 1993, 1994 */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -21,8 +22,10 @@
 #ifndef __BORLANDC__
 #include <direct.h>
 #endif
+#ifndef SFCTOOL
 #ifdef TTY_GRAPHICS
 #include "wintty.h"
+#endif
 #endif
 #include <inttypes.h>
 #include <errno.h>
@@ -44,10 +47,11 @@
  *
  */
 
-static char portable_device_path[MAX_PATH];
+char portable_device_path[_MAX_PATH];
 
 static boolean path_buffer_set = FALSE;
 static char path_buffer[MAX_PATH];
+extern boolean portable;
 
 #ifndef SFCTOOL
 /* runtime cursor display control switch */
@@ -88,9 +92,7 @@ int build_known_folder_path(const KNOWNFOLDERID *folder_id, char *path,
 void build_environment_path(const char *env_str, const char *folder,
                             char *path, size_t path_size);
 boolean folder_file_exists(const char *folder, const char *file_name);
-boolean test_portable_config(const char *executable_path,
-                             char *portable_device_path,
-                             size_t portable_device_path_size);
+
 /* The function pointer nt_kbhit contains a kbhit() equivalent
  * which varies depending on which window port is active.
  * For the tty port it is tty_kbhit() [from consoletty.c]
@@ -518,7 +520,7 @@ nethack_exit(int code)
      * GUILaunched is defined and set in consoletty.c.
      */
 
-    if (getreturn_enabled) {
+    if (getreturn_enabled && !program_state.exiting) {
         raw_print("\n");
         if (iflags.window_inited)
             wait_synch();
@@ -527,6 +529,13 @@ nethack_exit(int code)
     genl_status_finish();
 #ifdef MSWIN_GRAPHICS
     free_winmain_stuff();
+#endif
+#ifdef WIN32CON
+#ifdef CURSES_GRAPHICS
+    if (WINDOWPORT(curses)) {
+        console_exit();
+    }
+#endif
 #endif
     exit(code);
 }
@@ -562,15 +571,6 @@ free_nhuuid(void)
 }
 
 #ifdef WIN32CON
-#undef kbhit
-#include <conio.h>
-
-int
-windows_console_custom_nhgetch(void)
-{
-    return _getch();
-}
-
 extern int windows_console_custom_nhgetch(void);
 
 void
@@ -579,7 +579,7 @@ getreturn(const char *str)
     static boolean in_getreturn = FALSE;
     char buf[BUFSZ];
 
-    if (in_getreturn || !getreturn_enabled)
+    if (in_getreturn || !getreturn_enabled || iflags.debug_fuzzer > 0)
         return;
     in_getreturn = TRUE;
     Sprintf(buf,"Hit <Enter> %s.", str);
@@ -592,6 +592,17 @@ getreturn(const char *str)
     return;
 }
 #endif
+
+boolean
+WindowsTerminalActive(void)
+{
+#ifdef WIN32CON
+    return wincon_WindowsTerminalActive();
+#else
+    return FALSE;
+#endif
+}
+
 
 /* nethack_enter_windows() is called from main immediately after
    initializing the window port */
@@ -678,7 +689,7 @@ BOOL winos_font_support_cp437(HFONT hFont)
 
     DWORD size = (size_t) GetFontUnicodeRanges(hdc, NULL);
     if (size) {
-        GLYPHSET *glyphSet = (GLYPHSET *) malloc((size_t) size);
+        GLYPHSET *glyphSet = (GLYPHSET *) alloc((size_t) size);
         if (glyphSet != NULL) {
 #ifdef _MSC_VER
 #pragma warning( push )
@@ -1042,9 +1053,8 @@ set_default_prefix_locations(const char *programPath UNUSED)
     append_slash(executable_path);
 
 #ifndef SFCTOOL
-    if (test_portable_config(executable_path, portable_device_path,
-                             sizeof portable_device_path)) {
-        gf.fqn_prefix[SYSCONFPREFIX] = executable_path;
+    if (portable || (portable = check_for_portable_config())) {
+        gf.fqn_prefix[SYSCONFPREFIX] = portable_device_path;
         gf.fqn_prefix[CONFIGPREFIX] = portable_device_path;
         gf.fqn_prefix[HACKPREFIX] = portable_device_path;
         gf.fqn_prefix[SAVEPREFIX] = portable_device_path;
@@ -1053,7 +1063,7 @@ set_default_prefix_locations(const char *programPath UNUSED)
         gf.fqn_prefix[SCOREPREFIX] = portable_device_path;
         gf.fqn_prefix[LOCKPREFIX] = portable_device_path;
         gf.fqn_prefix[TROUBLEPREFIX] = portable_device_path;
-        gf.fqn_prefix[DATAPREFIX] = executable_path;
+        gf.fqn_prefix[DATAPREFIX] = portable_device_path;
     } else {
 #endif /* SFCTOOL */
         if (!build_known_folder_path(&FOLDERID_Profile, profile_path,
@@ -1110,53 +1120,6 @@ append_slash(char *name)
 }
 
 void set_default_prefix_locations(const char *programPath);
-boolean
-test_portable_config(const char *executable_path, char *portable_device_path,
-                     size_t portable_device_path_size)
-{
-    int lth = 0;
-    const char *sysconf = "sysconf";
-    char tmppath[MAX_PATH];
-    boolean retval = FALSE,
-            save_initoptions_noterminate = iflags.initoptions_noterminate;
-
-    if (portable_device_path
-        && folder_file_exists(executable_path, "sysconf")) {
-        /*
-           There is a sysconf file (not just sysconf.template) present in
-           the exe path, which is not the way NetHack is initially
-           distributed, so assume it means that the admin/installer wants to
-           override something, perhaps set up for a fully-portable
-           configuration that leaves no traces behind elsewhere on this
-           computer's hard drive - delve into that...
-         */
-
-        *portable_device_path = '\0';
-        lth = sizeof tmppath - strlen(sysconf);
-        (void) strncpy(tmppath, executable_path, lth - 1);
-        tmppath[lth - 1] = '\0';
-        (void) strcat(tmppath, sysconf);
-
-        iflags.initoptions_noterminate = 1;
-        /* assure_syscf_file(); */
-        config_error_init(TRUE, tmppath, FALSE);
-        /* ... and _must_ parse correctly. */
-        if (read_config_file(tmppath, set_in_sysconf)
-            && sysopt.portable_device_paths)
-            retval = TRUE;
-        (void) config_error_done();
-        iflags.initoptions_noterminate = save_initoptions_noterminate;
-        sysopt_release(); /* the real sysconf processing comes later */
-    }
-    if (retval) {
-        lth = strlen(executable_path);
-        if (lth <= (int) portable_device_path_size - 1)
-            Strcpy(portable_device_path, executable_path);
-        else
-            retval = FALSE;
-    }
-    return retval;
-}
 
 const char *
 get_portable_device(void)

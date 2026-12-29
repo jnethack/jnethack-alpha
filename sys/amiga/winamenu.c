@@ -1,17 +1,11 @@
-/* NetHack 3.6	winamenu.c	$NHDT-Date: 1432512796 2015/05/25 00:13:16 $  $NHDT-Branch: master $:$NHDT-Revision: 1.7 $ */
+/* $NHDT-Header: NetHack 5.0 winamenu.c 2026/09/30_14:47:34 NetHack-5.0:1.31 $ */
 /* Copyright (c) Gregg Wonderly, Naperville, Illinois,  1991,1992,1993,1996.
  */
 /* NetHack may be freely redistributed.  See license for details. */
 
-#ifndef CROSS_TO_AMIGA
-#include "NH:sys/amiga/windefs.h"
-#include "NH:sys/amiga/winext.h"
-#include "NH:sys/amiga/winproto.h"
-#else
 #include "windefs.h"
 #include "winext.h"
 #include "winproto.h"
-#endif
 
 /* Start building the text for a menu */
 void
@@ -38,8 +32,7 @@ amii_start_menu(winid window, unsigned long mbehavior UNUSED)
         cw->data = NULL;
     }
 
-    for (mip = cw->menu.items, i = 0;
-         (mip = cw->menu.items) && i < cw->menu.count; ++i) {
+    while ((mip = cw->menu.items) != NULL) {
         cw->menu.items = mip->next;
         free(mip);
     }
@@ -47,6 +40,7 @@ amii_start_menu(winid window, unsigned long mbehavior UNUSED)
     cw->menu.items = 0;
     cw->menu.count = 0;
     cw->menu.chr = 'a';
+    cw->menu.has_glyphs = FALSE;
 
     if (cw->morestr)
         free(cw->morestr);
@@ -85,6 +79,8 @@ amii_add_menu(winid window, const glyph_info *glyphinfo, const anything *id,
     mip->attr = attr;
     mip->color = clr;
     mip->glyph = Is_rogue_level(&u.uz) ? NO_GLYPH : (glyphinfo ? glyphinfo->glyph : NO_GLYPH);
+    if (mip->glyph != NO_GLYPH)
+        cw->menu.has_glyphs = TRUE;
     mip->selector = 0;
     mip->gselector = gch;
     mip->count = -1;
@@ -152,11 +148,13 @@ amii_end_menu(winid window, const char *morestr)
         cw->menu.last->next = cw->menu.items;
         cw->menu.items = cw->menu.last;
         cw->menu.last = mip;
-        t = cw->data[cw->cury - 1];
-        for (i = cw->cury - 1; i > 0; i--) {
-            cw->data[i] = cw->data[i - 1];
+        if (cw->cury > 0) {
+            t = cw->data[cw->cury - 1];
+            for (i = cw->cury - 1; i > 0; i--) {
+                cw->data[i] = cw->data[i - 1];
+            }
+            cw->data[0] = t;
         }
-        cw->data[0] = t;
 #endif
     }
 
@@ -193,6 +191,8 @@ amii_menu_item *
 find_menu_item(struct amii_WinDesc *cw, int idx)
 {
     amii_menu_item *mip;
+    if (idx < 0)
+        return NULL;
     for (mip = cw->menu.items; idx > 0 && mip; mip = mip->next)
         --idx;
 
@@ -212,7 +212,7 @@ make_menu_items(struct amii_WinDesc *cw, menu_item **rmip)
     }
 
     if (idx) {
-        mmip = *rmip = (menu_item *) alloc(idx * sizeof(*mip));
+        mmip = *rmip = (menu_item *) alloc(idx * sizeof(menu_item));
         for (mip = cw->menu.items; mip; mip = mip->next) {
             if (mip->selected) {
                 mmip->item = mip->identifier;
@@ -249,18 +249,16 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
     int x1, x2, y1, y2;
     long counting = FALSE, count = 0, reset_counting = FALSE;
     char countString[32];
+    int mcmd;
 
     if (win == WIN_ERR || (cw = amii_wins[win]) == NULL)
         panic(winpanicstr, win, "DoMenuScroll");
 
     /*  Initial guess at window sizing values */
     txwd = txwidth;
-    if (WINVERS_AMIV) {
-        if (win == WIN_INVEN)
-            txh = max(txheight, pictdata.ysize + 3); /* interline space */
-        else
-            txh = txheight; /* interline space */
-    } else
+    if (WINVERS_AMIV && cw->menu.has_glyphs)
+        txh = max(txheight, pictdata.ysize + 3); /* interline space */
+    else
         txh = txheight; /* interline space */
 
     /* Check to see if we should open the window, should need to for
@@ -271,19 +269,15 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
     topidx = 0;
 
     if (w == NULL) {
-#ifdef INTUI_NEW_LOOK
         if (IntuitionBase->LibNode.lib_Version >= 37) {
             PropScroll.Flags |= PROPNEWLOOK;
         }
-#endif
         nw = (void *) DupNewWindow((void *) (&new_wins[cw->type].newwin));
         if (!alwaysinvent || win != WIN_INVEN) {
             xsize = scrn->WBorLeft + scrn->WBorRight + MenuScroll.Width + 1
                     + (txwd * cw->maxcol);
-            if (WINVERS_AMIV) {
-                if (win == WIN_INVEN)
-                    xsize += pictdata.xsize + 4;
-            }
+            if (WINVERS_AMIV && cw->menu.has_glyphs)
+                xsize += pictdata.xsize + 4;
             if (xsize > amiIDisplay->xpix)
                 xsize = amiIDisplay->xpix;
 
@@ -322,7 +316,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
 
             /* Make space for the glyph to appear at the left of the
              * description */
-            if (WINVERS_AMIV)
+            if (WINVERS_AMIV && cw->menu.has_glyphs)
                 xsize += pictdata.xsize + 4;
 
             if (xsize > amiIDisplay->xpix)
@@ -346,7 +340,8 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
         nw->Screen = HackScreen;
 
         if (win == WIN_INVEN) {
-            sprintf(title, "%s the %s's Inventory", svp.plname, svp.pl_character);
+            Snprintf(title, sizeof title, "%s the %s's Inventory",
+                     svp.plname, svp.pl_character);
             nw->Title = title;
             if (lastinvent.MaxX != 0) {
                 nw->LeftEdge = lastinvent.MinX;
@@ -370,10 +365,8 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
         }
         nw->Height = min(ysize, amiIDisplay->ypix - nw->TopEdge);
 
-        if (WINVERS_AMIV || WINVERS_AMII) {
-            /* Make sure we are using the correct hook structure */
-            nw->Extension = cw->wintags;
-        }
+        /* Make sure we are using the correct hook structure */
+        nw->Extension = cw->wintags;
 
         /* Now, open the window */
         w = cw->win = OpenShWindow((void *) nw);
@@ -394,52 +387,36 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
             SetFont(w->RPort, HackFont);
 #endif
         txwd = w->RPort->TxWidth;
-        if (WINVERS_AMIV) {
-            if (win == WIN_INVEN)
-                txh = max(w->RPort->TxHeight,
-                          pictdata.ysize + 3); /* interline space */
-            else
-                txh = w->RPort->TxHeight; /* interline space */
-        } else
+        if (WINVERS_AMIV && cw->menu.has_glyphs)
+            txh = max(w->RPort->TxHeight,
+                      pictdata.ysize + 3); /* interline space */
+        else
             txh = w->RPort->TxHeight; /* interline space */
 
         /* subtract 2 to account for spacing away from border (1 on each side)
          */
         wheight = (w->Height - w->BorderTop - w->BorderBottom - 2) / txh;
-        if (WINVERS_AMIV) {
-            if (win == WIN_INVEN) {
-                cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
-                            - pictdata.xsize - 3) / txwd;
-            } else {
-                cw->cols =
-                    (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
-            }
+        if (WINVERS_AMIV && cw->menu.has_glyphs) {
+            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
+                        - pictdata.xsize - 3) / txwd;
         } else {
             cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
         }
         totalvis = CountLines(win);
     } else {
         txwd = w->RPort->TxWidth;
-        if (WINVERS_AMIV) {
-            if (win == WIN_INVEN)
-                txh = max(w->RPort->TxHeight,
-                          pictdata.ysize + 3); /* interline space */
-            else
-                txh = w->RPort->TxHeight; /* interline space */
-        } else {
+        if (WINVERS_AMIV && cw->menu.has_glyphs)
+            txh = max(w->RPort->TxHeight,
+                      pictdata.ysize + 3); /* interline space */
+        else
             txh = w->RPort->TxHeight; /* interline space */
-        }
 
         /* subtract 2 to account for spacing away from border (1 on each side)
          */
         wheight = (w->Height - w->BorderTop - w->BorderBottom - 2) / txh;
-        if (WINVERS_AMIV) {
-            if (win == WIN_INVEN) {
-                cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
-                            - pictdata.xsize - 3) / txwd;
-            } else
-                cw->cols =
-                    (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
+        if (WINVERS_AMIV && cw->menu.has_glyphs) {
+            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
+                        - pictdata.xsize - 3) / txwd;
         } else {
             cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
         }
@@ -465,13 +442,6 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
     morc = 0;
     oidx = -1;
 
-#if 0
-    /* Make sure there are no selections left over from last time. */
-/* XXX potential problem for preselection if this is really needed */
-  for( amip = cw->menu.items; amip; amip = amip->next )
-	amip->selected = 0;
-#endif
-
     DisplayData(win, topidx);
 
     /* Make the prop gadget the right size and place */
@@ -489,7 +459,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
         /* Process window messages */
 
         WaitPort(w->UserPort);
-        while (imsg = (struct IntuiMessage *) GetMsg(w->UserPort)) {
+        while ((imsg = (struct IntuiMessage *) GetMsg(w->UserPort)) != NULL) {
             class = imsg->Class;
             code = imsg->Code;
             mics = imsg->Micros;
@@ -498,11 +468,13 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
             mx = imsg->MouseX;
             my = imsg->MouseY;
 
-            /* Only do our window or VANILLAKEY from other windows */
-
+            /* Only do our window or VANILLAKEY from other windows.
+             * Background events (NEWSIZE on inventory, CLOSEWINDOW
+             * on overview, etc.) get routed to the main dispatcher
+             * so the game stays in sync.  ProcessMessage ReplyMsgs. */
             if (imsg->IDCMPWindow != w && class != VANILLAKEY
                 && class != RAWKEY) {
-                ReplyMsg((struct Message *) imsg);
+                ProcessMessage(imsg);
                 continue;
             }
 
@@ -551,13 +523,9 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                 totalvis = CountLines(win);
                 wheight =
                     (w->Height - w->BorderTop - w->BorderBottom - 2) / txh;
-                if (WINVERS_AMIV) {
-                    if (win == WIN_INVEN) {
-                        cw->cols = (w->Width - w->BorderLeft - w->BorderRight
-                                    - 4 - pictdata.xsize - 3) / txwd;
-                    } else
-                        cw->cols = (w->Width - w->BorderLeft - w->BorderRight
-                                    - 4) / txwd;
+                if (WINVERS_AMIV && cw->menu.has_glyphs) {
+                    cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
+                                - pictdata.xsize - 3) / txwd;
                 } else {
                     cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4)
                                / txwd;
@@ -572,21 +540,19 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                  * amii_cl_end if window shrinks and columns decrease.
                  */
 
-                if (WINVERS_AMII || WINVERS_AMIV) {
-                    amii_setfillpens(w, cw->type);
-                    SetDrMd(w->RPort, JAM2);
-                    x2 = w->Width - w->BorderRight;
-                    y2 = w->Height - w->BorderBottom;
-                    x1 = x2 - w->IFont->tf_XSize - w->IFont->tf_XSize;
-                    y1 = w->BorderTop;
-                    if (x1 < w->BorderLeft)
-                        x1 = w->BorderLeft;
-                    RectFill(w->RPort, x1, y1, x2, y2);
+                amii_setfillpens(w, cw->type);
+                SetDrMd(w->RPort, JAM2);
+                x2 = w->Width - w->BorderRight;
+                y2 = w->Height - w->BorderBottom;
+                x1 = x2 - w->IFont->tf_XSize - w->IFont->tf_XSize;
+                y1 = w->BorderTop;
+                if (x1 < w->BorderLeft)
                     x1 = w->BorderLeft;
-                    y1 = y1 - w->IFont->tf_YSize;
-                    RectFill(w->RPort, x1, y1, x2, y2);
-                    RefreshWindowFrame(w);
-                }
+                RectFill(w->RPort, x1, y1, x2, y2);
+                x1 = w->BorderLeft;
+                y1 = y1 - w->IFont->tf_YSize;
+                RectFill(w->RPort, x1, y1, x2, y2);
+                RefreshWindowFrame(w);
 
                 /* Make the prop gadget the right size and place */
 
@@ -608,8 +574,9 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
 
             case VANILLAKEY:
 #define CTRL(x) ((x) - '@')
-                morc = code = map_menu_cmd(code);
-                if (code == MENU_SELECT_ALL) {
+                mcmd = get_menu_key_cmd((char) code);
+                morc = code;
+                if (mcmd == MENUCMD_SELECT_ALL) {
                     if (how == PICK_ANY) {
                         amip = cw->menu.items;
                         while (amip) {
@@ -641,11 +608,12 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         }
                         DisplayData(win, topidx);
                     }
-                } else if (code == MENU_UNSELECT_ALL) {
+                } else if (mcmd == MENUCMD_UNSELECT_ALL) {
                     if (how == PICK_ANY) {
                         amip = cw->menu.items;
                         while (amip) {
-                            if (amip->selected) {
+                            if (amip->canselect && amip->selector
+                                && amip->selected) {
                                 amip->selected = FALSE;
                                 amip->count = -1;
                                 amip->str[SOFF + 2] = '-';
@@ -654,7 +622,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         }
                         DisplayData(win, topidx);
                     }
-                } else if (code == MENU_INVERT_ALL) {
+                } else if (mcmd == MENUCMD_INVERT_ALL) {
                     if (how == PICK_ANY) {
                         amip = cw->menu.items;
                         while (amip) {
@@ -673,7 +641,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         }
                         DisplayData(win, topidx);
                     }
-                } else if (code == MENU_SELECT_PAGE) {
+                } else if (mcmd == MENUCMD_SELECT_PAGE) {
                     if (how == PICK_ANY) {
                         int i = 0;
                         amip = cw->menu.items;
@@ -697,7 +665,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         }
                         DisplayData(win, topidx);
                     }
-                } else if (code == MENU_UNSELECT_PAGE) {
+                } else if (mcmd == MENUCMD_UNSELECT_PAGE) {
                     if (how == PICK_ANY) {
                         int i = 0;
                         amip = cw->menu.items;
@@ -713,7 +681,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         }
                         DisplayData(win, topidx);
                     }
-                } else if (code == MENU_INVERT_PAGE) {
+                } else if (mcmd == MENUCMD_INVERT_PAGE) {
                     if (how == PICK_ANY) {
                         int i = 0;
                         amip = cw->menu.items;
@@ -735,7 +703,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         }
                         DisplayData(win, topidx);
                     }
-                } else if (code == MENU_SEARCH && cw->type == NHW_MENU) {
+                } else if (mcmd == MENUCMD_SEARCH && cw->type == NHW_MENU) {
                     if (how == PICK_ONE || how == PICK_ANY) {
                         char buf[BUFSZ];
                         amip = cw->menu.items;
@@ -777,14 +745,15 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         } else {
                             reset_counting = TRUE;
                         }
-                        sprintf(countString, "Count: %d", count);
-                        pline(countString);
+                        Snprintf(countString, sizeof countString,
+                                 "Count: %ld", count);
+                        pline("%s", countString);
                     }
                 } else if (code == CTRL('D') || code == CTRL('U')
-                           || code == MENU_NEXT_PAGE
-                           || code == MENU_PREVIOUS_PAGE
-                           || code == MENU_FIRST_PAGE
-                           || code == MENU_LAST_PAGE) {
+                           || mcmd == MENUCMD_NEXT_PAGE
+                           || mcmd == MENUCMD_PREVIOUS_PAGE
+                           || mcmd == MENUCMD_FIRST_PAGE
+                           || mcmd == MENUCMD_LAST_PAGE) {
                     int endcnt, i;
 
                     for (gd = w->FirstGadget; gd && gd->GadgetID != 1;)
@@ -797,19 +766,20 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                     if (endcnt == 0)
                         endcnt = 1;
 
-                    if (code == MENU_FIRST_PAGE) {
+                    if (mcmd == MENUCMD_FIRST_PAGE) {
                         topidx = 0;
-                    } else if (code == MENU_LAST_PAGE) {
-                        topidx = cw->maxrow - wheight;
+                    } else if (mcmd == MENUCMD_LAST_PAGE) {
+                        topidx = max(0, cw->maxrow - wheight);
                     } else
                         for (i = 0; i < endcnt; ++i) {
-                            if (code == CTRL('D') || code == MENU_NEXT_PAGE) {
+                            if (code == CTRL('D')
+                                || mcmd == MENUCMD_NEXT_PAGE) {
                                 if (topidx + wheight < cw->maxrow)
                                     ++topidx;
                                 else
                                     break;
                             } else if (code == CTRL('U')
-                                              || code == MENU_PREVIOUS_PAGE) {
+                                       || mcmd == MENUCMD_PREVIOUS_PAGE) {
                                 if (topidx > 0)
                                     --topidx;
                                 else
@@ -889,7 +859,16 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                     }
                 } else {
                     int selected = FALSE;
+                    int gmatches = 0;
+
+                    if (how == PICK_ONE) {
+                        for (amip = cw->menu.items; amip; amip = amip->next)
+                            if (amip->canselect && amip->gselector == code)
+                                gmatches++;
+                    }
                     for (amip = cw->menu.items; amip; amip = amip->next) {
+                        if (!amip->canselect)
+                            continue;
                         if (amip->selector == code) {
                             if (how == PICK_ONE)
                                 aredone = 1;
@@ -904,7 +883,11 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                                 amip->str[SOFF + 2] = '-';
                             }
                             selected = TRUE;
+                            if (how == PICK_ONE)
+                                break;
                         } else if (amip->gselector == code) {
+                            if (how == PICK_ONE && gmatches != 1)
+                                continue;
                             amip->selected = !amip->selected;
                             if (counting) {
                                 amip->count = count;
@@ -916,6 +899,10 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                                 amip->str[SOFF + 2] = '-';
                             }
                             selected = TRUE;
+                            if (how == PICK_ONE) {
+                                aredone = 1;
+                                break;
+                            }
                         }
                     }
                     if (selected)
@@ -944,6 +931,8 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                     aredone = 1;
                 for (gd = w->FirstGadget; gd && gd->GadgetID != 1;)
                     gd = gd->NextGadget;
+                if (!gd)
+                    break;
 
                 pip = (struct PropInfo *) gd->SpecialInfo;
                 totalvis = CountLines(win);
@@ -956,6 +945,8 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
             case MOUSEMOVE:
                 for (gd = w->FirstGadget; gd && gd->GadgetID != 1;)
                     gd = gd->NextGadget;
+                if (!gd)
+                    break;
 
                 pip = (struct PropInfo *) gd->SpecialInfo;
                 totalvis = CountLines(win);
@@ -1004,8 +995,8 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                                     amip->str[SOFF + 2] = '-';
                             }
                         }
-                        if (counting && amip->selected && amip->canselect
-                            && amip->selector) {
+                        if (amip && counting && amip->selected
+                            && amip->canselect && amip->selector) {
                             amip->count = count;
                             reset_counting = TRUE;
                             amip->str[SOFF + 2] = '#';
@@ -1016,8 +1007,7 @@ DoMenuScroll(int win, int blocking, int how, menu_item **retmip)
                         /* Remove old highlighting if visible */
 
                         amip = find_menu_item(cw, oidx);
-                        if (amip && oidx != aidx
-                            && (oidx > topidx && oidx - topidx < wheight)) {
+                        if (amip && oidx != aidx) {
                             if (how != PICK_ANY) {
                                 amip->selected = 0;
                                 amip->count = -1;
@@ -1126,12 +1116,9 @@ FindLine(winid win, int line)
         panic(winpanicstr, win, "No Window in FindLine");
     }
     txwd = w->RPort->TxWidth;
-    if (WINVERS_AMIV) {
-        if (win == WIN_INVEN) {
-            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
-                        - pictdata.xsize - 3) / txwd;
-        } else
-            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
+    if (WINVERS_AMIV && cw->menu.has_glyphs) {
+        cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
+                    - pictdata.xsize - 3) / txwd;
     } else {
         cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
     }
@@ -1189,12 +1176,9 @@ CountLines(winid win)
     }
 
     txwd = w->RPort->TxWidth;
-    if (WINVERS_AMIV) {
-        if (win == WIN_INVEN) {
-            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
-                        - pictdata.xsize - 3) / txwd;
-        } else
-            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
+    if (WINVERS_AMIV && cw->menu.has_glyphs) {
+        cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
+                    - pictdata.xsize - 3) / txwd;
     } else {
         cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
     }
@@ -1255,7 +1239,7 @@ DisplayData(winid win, int start)
 
     rp = w->RPort;
     SetDrMd(rp, JAM2);
-    if (WINVERS_AMIV && win == WIN_INVEN) {
+    if (WINVERS_AMIV && cw->menu.has_glyphs) {
         wheight = (w->Height - w->BorderTop - w->BorderBottom - 2)
                   / max(rp->TxHeight, pictdata.ysize + 3);
     } else {
@@ -1265,12 +1249,9 @@ DisplayData(winid win, int start)
 
     cw->rows = wheight;
     txwd = rp->TxWidth;
-    if (WINVERS_AMIV) {
-        if (win == WIN_INVEN) {
-            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
-                        - pictdata.xsize - 3) / txwd;
-        } else
-            cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
+    if (WINVERS_AMIV && cw->menu.has_glyphs) {
+        cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4
+                    - pictdata.xsize - 3) / txwd;
     } else {
         cw->cols = (w->Width - w->BorderLeft - w->BorderRight - 4) / txwd;
     }
@@ -1292,7 +1273,7 @@ DisplayData(winid win, int start)
     for (disprow = i = start; disprow < wheight + start; i++) {
         /* Just erase unused lines in the window */
         if (i >= cw->maxrow) {
-            if (WINVERS_AMIV && win == WIN_INVEN) {
+            if (WINVERS_AMIV && cw->menu.has_glyphs) {
                 amii_curs(win, 0, disprow - start);
                 amiga_print_glyph(win, 0, NO_GLYPH);
             }
@@ -1312,7 +1293,7 @@ DisplayData(winid win, int start)
          * current line */
         if (cw->type != NHW_MESSAGE || cw->data[i][SEL_ITEM] >= 0) {
             amii_curs(win, 1, disprow - start);
-            if (WINVERS_AMIV && win == WIN_INVEN) {
+            if (WINVERS_AMIV && cw->menu.has_glyphs) {
                 if (mip)
                     amiga_print_glyph(win, 0, mip->glyph);
                 amii_curs(win, 1, disprow - start);
@@ -1350,8 +1331,18 @@ DisplayData(winid win, int start)
 
         /* Apply menucolor if set for this item */
         if (mip && mip->color != NO_COLOR && !(mip->selected)) {
-            extern const int foreg[];
-            SetAPen(rp, foreg[mip->color]);
+            int fg, bg;
+
+            if (cw->type == NHW_TEXT) {
+                fg = amii_textAPen;
+                bg = amii_textBPen;
+            } else {
+                fg = amii_menuAPen;
+                bg = amii_menuBPen;
+            }
+            amii_pens_for_color(mip->color, &fg, &bg);
+            SetAPen(rp, fg);
+            SetBPen(rp, bg);
             whichcolor = 0; /* force re-evaluation next item */
         }
 
@@ -1389,7 +1380,7 @@ DisplayData(winid win, int start)
                 while (*t == ' ')
                     ++t;
                 amii_curs(win, 1, disprow - start - 1);
-                if (mip && win == WIN_INVEN && WINVERS_AMIV) {
+                if (mip && WINVERS_AMIV && cw->menu.has_glyphs) {
                     /* Erase any previous glyph drawn here. */
                     amiga_print_glyph(win, 0, NO_GLYPH);
                     amii_curs(win, 1, disprow - start - 1);
@@ -1446,11 +1437,9 @@ SetPropInfo(struct Window *win, struct Gadget *gad, long vis, long total, long t
         pot = 0;
 
     mflags = AUTOKNOB | FREEVERT;
-#ifdef INTUI_NEW_LOOK
     if (IntuitionBase->LibNode.lib_Version >= 37) {
         mflags |= PROPNEWLOOK;
     }
-#endif
 
     NewModifyProp(gad, win, NULL, mflags, 0, pot, MAXBODY, body, 1);
 }

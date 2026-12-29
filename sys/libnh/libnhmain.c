@@ -1,4 +1,4 @@
-/* NetHack 5.0  libnhmain.c $NHDT-Date: 1693359589 2023/08/30 01:39:49 $  $NHDT-Branch: keni-crashweb2 $:$NHDT-Revision: 1.106 $ */
+/* $NHDT-Header: NetHack 5.0 libnhmain.c 2026/05/31_17:21:25 NetHack-5.0:1.132 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -37,7 +37,7 @@ extern struct passwd *getpwnam(const char *);
 #ifdef CHDIR
 static void chdirx(const char *, boolean);
 #endif /* CHDIR */
-static boolean whoami(void);
+boolean whoami(void);
 static void process_options(int, char **);
 
 #ifdef _M_UNIX
@@ -51,7 +51,7 @@ extern void init_linux_cons(void);
 
 static void wd_message(void);
 static struct passwd *get_unix_pw(void);
-ATTRNORETURN static void opt_terminate(void) NORETURN;
+/* ATTRNORETURN static void opt_terminate(void) NORETURN; */
 
 #ifdef __EMSCRIPTEN__
 /* if WebAssembly, export this API and don't optimize it out */
@@ -467,8 +467,12 @@ chdirx(const char *dir, boolean wr)
 #endif
         ) {
 #ifdef SECURE
-        (void) setgid(getgid());
-        (void) setuid(getuid()); /* Ron Wessels */
+        if (setgid(getgid()) == -1) {
+            _exit(EXIT_FAILURE);
+        }
+        if (setuid(getuid()) == -1) {
+            _exit(EXIT_FAILURE);
+        }
 #endif
     } else {
         /* non-default data files is a sign that scores may not be
@@ -516,7 +520,7 @@ chdirx(const char *dir, boolean wr)
 #endif /* CHDIR */
 
 /* returns True iff we set plname[] to username which contains a hyphen */
-static boolean
+boolean
 whoami(void)
 {
     /*
@@ -769,6 +773,8 @@ sys_random_seed(void)
     return seed;
 }
 
+#if 0
+/* now found in earlyarg.c */
 /* for command-line options that perform some immediate action and then
    terminate the program without starting play, like 'nethack --version'
    or 'nethack -s Zelda'; do some cleanup before that termination */
@@ -780,7 +786,6 @@ opt_terminate(void)
     nh_terminate(EXIT_SUCCESS);
     /*NOTREACHED*/
 }
-
 /* show the sysconf file name, playground directory, run-time configuration
    file name, dumplog file name if applicable, and some other things */
 ATTRNORETURN void
@@ -793,6 +798,49 @@ after_opt_showpaths(const char *dir)
 #endif
     opt_terminate();
     /*NOTREACHED*/
+}
+#endif
+
+void
+get_nhuuid(void)
+{
+    unsigned char stmp[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    char *uuid = (char *) &stmp[0];
+#ifndef NONHUUID
+#ifdef __EMSCRIPTEN__
+    int uuid_available = 0;
+#endif
+#endif
+
+    if (svn.nhuuid[0])
+        return;
+
+#ifndef NONHUUID
+#ifdef __EMSCRIPTEN__
+    uuid_available = emscripten_run_script_int(
+		    "typeof crypto !== 'undefined'"
+		    " && typeof crypto.randomUUID === 'function'");
+    if (uuid_available) {
+        uuid = emscripten_run_script_string("crypto.randomUUID()");
+        if (!uuid) {
+            uuid = (char *) &stmp[0];
+        }
+    }
+#endif  /* __EMSCRIPTEN__ */
+#endif  /* NONHUUID */
+    Snprintf(svn.nhuuid, sizeof svn.nhuuid, "%s", uuid);
+}
+
+void
+free_nhuuid(void)
+{
+    int i;
+
+    for (i = 0; i < SIZE(svn.nhuuid); i++) {
+        svn.nhuuid[i] = 0;
+    }
 }
 
 #ifdef __EMSCRIPTEN__
@@ -1048,6 +1096,7 @@ void js_constants_init() {
     SET_CONSTANT("GLYPH", GLYPH_SWALLOW_OFF);
     SET_CONSTANT("GLYPH", GLYPH_WARNING_OFF);
     SET_CONSTANT("GLYPH", GLYPH_STATUE_OFF);
+    SET_CONSTANT("GLYPH", GLYPH_PILETOP_OFF);
     SET_CONSTANT("GLYPH", GLYPH_UNEXPLORED_OFF);
     SET_CONSTANT("GLYPH", GLYPH_NOTHING_OFF);
     SET_CONSTANT("GLYPH", MAX_GLYPH);

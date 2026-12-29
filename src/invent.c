@@ -1,4 +1,4 @@
-/* NetHack 5.0	invent.c	$NHDT-Date: 1762680996 2025/11/09 01:36:36 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.543 $ */
+/* $NHDT-Header: NetHack 5.0 invent.c 2026/06/20 16:30:52 NetHack-5.0:1.569 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -39,6 +39,7 @@ staticfn int adjust_gold_ok(struct obj *);
 staticfn int doorganize_core(struct obj *);
 staticfn char obj_to_let(struct obj *);
 staticfn int dispinv_with_action(char *, boolean, const char *);
+staticfn boolean splitting_obj_exception(struct obj *, struct obj *) NONNULLPTRS;
 
 /* enum and structs are defined in wintype.h */
 static win_request_info wri_info;
@@ -1072,7 +1073,6 @@ addinv_core0(
     if (Has_contents(obj))
         picked_container(obj); /* clear no_charge */
     obj_was_thrown = (obj->how_lost == LOST_THROWN);
-    obj->how_lost = LOST_NONE;
 
     if (gl.loot_reset_justpicked) {
         gl.loot_reset_justpicked = FALSE;
@@ -1139,6 +1139,7 @@ addinv_core0(
         && (throwing_weapon(obj) || is_ammo(obj)))
         setuqwep(obj);
  added:
+    obj->how_lost = LOST_NONE; /* after merged(), which looks at it */
     obj->pickup_prev = 1;
     addinv_core2(obj); /* handle extrinsics conferred by carrying obj */
     carry_obj_effects(obj); /* carrying affects the obj */
@@ -1526,7 +1527,7 @@ static const char *const currencies[] = {
     "cirbozoid",             /* Starslip */
     "credit chit",           /* Deus Ex */
     "cubit",                 /* Battlestar Galactica */
-    "Flanian Pobble Bead",   /* The Hitchhiker's Guide to the Galaxy */
+    "Flainian Pobble Bead",  /* The Hitchhiker's Guide to the Galaxy */
     "fretzer",               /* Jules Verne */
     "imperial credit",       /* Star Wars */
     "Hong Kong Luna Dollar", /* The Moon is a Harsh Mistress */
@@ -1739,14 +1740,14 @@ getobj_hands_txt(const char *action, char *qbuf)
  * getobj returns:
  *      struct obj *xxx:        object to do something with.
  *      (struct obj *) 0        error return: no object.
- *      &hands_obj              explicitly no object (as in w-).
+ *      &pseudoobj[pseudo_hands]  explicitly no object (as in w-).
  * The obj_ok callback should not have side effects (apart from
  * abnormal-behavior things like impossible calls); it can be called multiple
  * times on the same object during the execution of this function.
  * Callbacks' argument is either a valid object pointer or a null pointer,
  * which represents the validity of doing that action on HANDS_SYM. getobj
- * won't call it with &hands_obj, so its behavior can be undefined in that
- * case.
+ * won't call it with &pseudoobj[pseudo_hands], so its behavior can be
+ * undefined in that case.
  */
 struct obj *
 getobj(
@@ -1756,7 +1757,7 @@ getobj(
 {
     struct obj *otmp;
     char ilet = 0;
-    char buf[BUFSZ], qbuf[QBUFSZ];
+    char buf[BUFSZ], qbuf[QBUFSZ], contbuf[QBUFSZ];
     char lets[BUFSZ], altlets[BUFSZ];
     int suggested = 0;
     char *bp = buf, *ap = altlets;
@@ -1791,7 +1792,7 @@ getobj(
                     /* check whether the hands/self choice is suitable */
                     v = (*obj_ok)((struct obj *) 0);
                     if (v == GETOBJ_SUGGEST || v == GETOBJ_DOWNPLAY)
-                        otmp = &hands_obj;
+                        otmp = &pseudoobj[pseudo_hands];
                 } else {
                     /* there could be more than one match if key is '#';
                        take first one which passes the obj_ok callback */
@@ -1913,10 +1914,19 @@ getobj(
         You("don't have anything %sto %s.", inaccess ? "else " : "", word);
         return (struct obj *) 0;
     }
+    /* when stashing into a container, name it in the prompt */
+    contbuf[0] = '\0';
+    if (gc.current_container && !strcmp(word, "stash"))
+        (void) safe_qbuf(contbuf, "What do you want to stash in ", "?",
+                         gc.current_container, doname, ansimpleoname,
+                         "it");
     for (;;) {
         cnt = 0L;
         cntgiven = FALSE;
-        Sprintf(qbuf, "What do you want to %s?", word);
+        if (*contbuf)
+            Strcpy(qbuf, contbuf);
+        else
+            Sprintf(qbuf, "What do you want to %s?", word);
         if (gi.in_doagain) {
             ilet = readchar();
         } else if (iflags.force_invmenu) {
@@ -1955,7 +1965,7 @@ getobj(
         if (ilet == HANDS_SYM) { /* '-' */
             if (!allownone)
                 mime_action(word);
-            return (allownone ? &hands_obj : (struct obj *) 0);
+            return (allownone ? &pseudoobj[pseudo_hands] : (struct obj *) 0);
         }
  redo_menu:
         /* since gold is now kept in inventory, we need to do processing for
@@ -1970,9 +1980,13 @@ getobj(
                 allowed_choices = altlets;
 
             menuquery[0] = qbuf[0] = '\0';
-            if (iflags.force_invmenu)
-                Snprintf(menuquery, sizeof menuquery,
-                         "What do you want to %s?", word);
+            if (iflags.force_invmenu) {
+                if (*contbuf)
+                    Strcpy(menuquery, contbuf);
+                else
+                    Snprintf(menuquery, sizeof menuquery,
+                             "What do you want to %s?", word);
+            }
             if (!allowed_choices || *allowed_choices == HANDS_SYM
                 || *buf == HANDS_SYM)
                 handsbuf = getobj_hands_txt(word, qbuf);
@@ -1985,7 +1999,7 @@ getobj(
                 continue;
             }
             if (ilet == HANDS_SYM)
-                return &hands_obj;
+                return &pseudoobj[pseudo_hands];
             if (ilet == '\033') {
                 if (flags.verbose)
                     pline1(Never_mind);
@@ -2540,7 +2554,6 @@ askchain(
     return cnt;
 }
 
-
 /* The menu for rerolling attributes and inventory.
 
    This is similar to the other inventory menus, but simpler to help it fit on
@@ -2557,7 +2570,7 @@ reroll_menu(void)
     struct obj *otmp;
     int tmpglyph;
     glyph_info tmpglyphinfo;
-    char option;
+    char option = 'n';
     char buf[BUFSZ];
 
     win = create_nhwindow(NHW_MENU);
@@ -2569,9 +2582,9 @@ reroll_menu(void)
              ATR_NONE, NO_COLOR, "start the game with this character",
              MENU_ITEMFLAGS_NONE);
     any.a_char = 'y';
+    Strcpy(buf, "reroll another character");
     add_menu(win, &nul_glyphinfo, &any, flags.lootabc ? 0 : 'r', 0,
-             ATR_NONE, NO_COLOR, "reroll another character",
-             MENU_ITEMFLAGS_NONE);
+             ATR_NONE, NO_COLOR, buf, MENU_ITEMFLAGS_NONE);
     any.a_char = 0;
     add_menu(win, &nul_glyphinfo, &any, 0, 0, ATR_NONE, NO_COLOR, "",
              MENU_ITEMFLAGS_NONE);
@@ -2608,11 +2621,7 @@ reroll_menu(void)
     }
     destroy_nhwindow(win);
 
-    if (option == 'y') {
-        ++u.uroleplay.numrerolls;
-        return TRUE;
-    }
-    return FALSE;
+    return option == 'y';
 }
 
 /*
@@ -2704,6 +2713,52 @@ count_unidentified(struct obj *objchn)
         if (not_fully_identified(obj))
             ++unid_cnt;
     return unid_cnt;
+}
+
+/* mark the puzzling items */
+int
+check_for_puzzling_nonmerge(struct obj *objchn)
+{
+    int i, k, idx, puzzling_cnt = 0, ilet, mnums[invlet_basic + 1],
+                gndr[invlet_basic + 1];
+    struct obj *obj;
+    boolean at_least_one = FALSE;
+
+    gp.puzzling_criteria = 0;
+    for (i = 0; i < invlet_basic + 1; ++i)
+        gp.puzzling_ilets[i] = mnums[i] = gndr[i] = 0;
+
+
+    for (obj = objchn; obj; obj = obj->nobj) {
+        if (obj->otyp == CORPSE
+            && obj->corpsenm >= 0 && obj->corpsenm < NUMMONS) {
+            ilet = obj->invlet;
+            idx = (ilet >= 'A' && ilet <= 'Z')   ? ilet - 'A'
+                  : (ilet >= 'a' && ilet <= 'z') ? ilet - 'a' + 26
+                                                 : 53;
+            if (idx < 53) {
+                mnums[idx] = obj->corpsenm;
+                gndr[idx] = (obj->spe & CORPSTAT_MALE) ? CORPSTAT_MALE
+                                                       : CORPSTAT_FEMALE;
+                at_least_one = TRUE;
+            }
+        }
+    }
+    if (at_least_one) {
+        for (i = 0; i < invlet_basic; ++i) {
+            for (k = i + 1; k < invlet_basic; ++k) {
+                if (k == i)
+                    continue;
+                if (mnums[k] == mnums[i] && gndr[k] != gndr[i]) {
+                    ++puzzling_cnt;
+                    gp.puzzling_ilets[i] = gp.puzzling_ilets[k] = 1;
+                }
+            }
+        }
+        if (puzzling_cnt)
+            gp.puzzling_criteria = 411;
+    }
+    return puzzling_cnt;
 }
 
 /* dialog with user to identify a given number of items; 0 means all */
@@ -3069,7 +3124,7 @@ display_pickinv(
     struct obj *otmp, wizid_fakeobj, inuse_fakeobj;
     char ilet, ret, *formattedobj;
     const char *invlet = flags.inv_order;
-    int n, classcount, inusecount = 0;
+    int n, classcount, inusecount = 0, puzzling_count = 0;
     winid win; /* windows being used */
     anything any;
     menu_item *selected;
@@ -3077,7 +3132,7 @@ display_pickinv(
     Loot *sortedinvent, *srtinv;
     int8_t prevorderclass;
     boolean (*filter)(struct obj *) = (boolean (*)(OBJ_P)) 0;
-    boolean wizid = (wizard && iflags.override_ID), gotsomething = FALSE;
+    boolean wizid = (wizard && iflags.override_ID && !program_state.in_docrt), gotsomething = FALSE;
     int clr = NO_COLOR, menu_behavior = MENU_BEHAVE_STANDARD;
     boolean show_gold = TRUE, inuse_only = FALSE, skipped_gold = FALSE,
             doing_perm_invent = FALSE, save_flags_sortpack,
@@ -3217,6 +3272,9 @@ display_pickinv(
             sortedinvent[0].obj = (struct obj *) 0;
     }
 
+
+    puzzling_count = check_for_puzzling_nonmerge(gi.invent);
+
     start_menu(win, menu_behavior);
     any = cg.zeroany;
     if (wizid) {
@@ -3319,7 +3377,9 @@ display_pickinv(
                 /* normal inventory item */
                 tmpglyph = obj_to_glyph(otmp, rn2_on_display_rng);
                 map_glyphinfo(0, 0, tmpglyph, 0U, &tmpglyphinfo);
-                formattedobj = doname(otmp);
+                formattedobj = !puzzling_count
+                                   ? doname(otmp)
+                                   : doname_with_cgender(otmp);
                 add_menu(win, &tmpglyphinfo, &any, ilet,
                          wizid ? def_oc_syms[(int) otmp->oclass].sym : 0,
                          ATR_NONE, clr, formattedobj, MENU_ITEMFLAGS_NONE);
@@ -4115,6 +4175,7 @@ look_here(
             picked_some = (lookhere_flags & LOOKHERE_PICKED_SOME) != 0,
             /* skip 'dfeature' if caller used describe_decor() to show it */
             skip_dfeature = (lookhere_flags & LOOKHERE_SKIP_DFEATURE) != 0;
+    int puzzling_count = 0;
 
     /* default pile_limit is 5; a value of 0 means "never skip"
        (and 1 effectively forces "always skip") */
@@ -4178,6 +4239,7 @@ look_here(
     }
 
     otmp = svl.level.objects[u.ux][u.uy];
+    puzzling_count = check_for_puzzling_nonmerge(otmp);
     dfeature = dfeature_at(u.ux, u.uy, fbuf2);
     if (dfeature && !strcmp(dfeature, "pool of water") && Underwater)
         dfeature = 0;
@@ -4299,11 +4361,15 @@ look_here(
         for (; otmp; otmp = otmp->nexthere) {
             if (otmp->otyp == CORPSE && will_feel_cockatrice(otmp, FALSE)) {
                 felt_cockatrice = TRUE;
-                Sprintf(buf, "%s...", doname(otmp));
+                Sprintf(buf, "%s...",
+                        (puzzling_count) ? doname_with_cgender(otmp)
+                                         : doname(otmp));
                 putstr(tmpwin, 0, buf);
                 break;
             }
-            putstr(tmpwin, 0, doname_with_price(otmp));
+            putstr(tmpwin, 0,
+                   (puzzling_count) ? doname_with_price_and_cgender(otmp)
+                                    : doname_with_price(otmp));
         }
         display_nhwindow(tmpwin, TRUE);
         destroy_nhwindow(tmpwin);
@@ -4439,8 +4505,10 @@ mergable(
             return FALSE;
     }
 
-    /* hatching eggs don't merge; ditto for revivable corpses */
-    if ((obj->otyp == EGG && (obj->timed || otmp->timed))
+    /* hatching eggs don't merge, with one exception;
+       revivable corpses don't merge */
+    if (((obj->otyp == EGG && (obj->timed || otmp->timed))
+         && !splitting_obj_exception(obj, otmp))
         || (obj->otyp == CORPSE && otmp->corpsenm >= LOW_PM
             && is_reviver(&mons[otmp->corpsenm])))
         return FALSE;
@@ -4496,6 +4564,22 @@ mergable(
         return FALSE;
 
     return TRUE;
+}
+
+staticfn boolean
+splitting_obj_exception(struct obj *obj, struct obj *otmp)
+{
+    if ((svc.context.objsplit.parent_oid != 0 && svc.context.objsplit.child_oid != 0)
+        && obj->otyp == EGG && (obj->timed || otmp->timed)) {
+        boolean obj_isparent = (obj->o_id == svc.context.objsplit.parent_oid),
+            obj_ischild = (obj->o_id == svc.context.objsplit.child_oid),
+            otmp_isparent = (otmp->o_id == svc.context.objsplit.parent_oid),
+            otmp_ischild = (otmp->o_id == svc.context.objsplit.child_oid);
+
+        if ((obj_isparent && otmp_ischild) || (obj_ischild && otmp_isparent))
+            return TRUE;
+    }
+    return FALSE;
 }
 
 /* the #showgold command */
@@ -5392,16 +5476,15 @@ cinv_doname(struct obj *obj)
 {
     char *result = doname(obj);
 
-    /*
-     * If obj->tknown ever gets implemented, doname() will handle this.
-     * Assumes that probing reveals the trap prior to calling us.  Since
-     * we lack that flag, hero forgets about it as soon as we're done....
-     */
+    /* doname() includes "trapped" when the trap status is known; only
+       insert it here when doname() couldn't, to avoid "trapped trapped" */
 
     /* 'result' is an obuf[] but might point into the middle (&buf[PREFIX])
        rather than the beginning and we don't have access to that;
        assume that there is at least QBUFSZ available when reusing it */
-    if (obj->otrapped && strlen(result) + sizeof "trapped " <= QBUFSZ) {
+    if (obj->otrapped
+        && !(Is_box(obj) && obj->tknown && obj->dknown)
+        && strlen(result) + sizeof "trapped " <= QBUFSZ) {
         /* obj->lknown has been set before calling us so either "locked" or
            "unlocked" should always be present (for a trapped container) */
         char *p = strstri(result, " locked"),

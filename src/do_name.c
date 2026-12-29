@@ -1,4 +1,4 @@
-/* NetHack 5.0	do_name.c	$NHDT-Date: 1737013431 2025/01/15 23:43:51 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.326 $ */
+/* $NHDT-Header: NetHack 5.0 do_name.c 2026/08/16_14:31:31 NetHack-5.0:1.342 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2018. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -299,8 +299,11 @@ do_oname(struct obj *obj)
         return;
     }
 
-    Sprintf(qbuf, "What do you want to name %s ",
-            is_plural(obj) ? "these" : "this");
+    Sprintf(qbuf, "What do you want to name %s%s",
+            (obj->oartifact && !undiscovered_artifact(obj->oartifact))
+            ? "" : is_plural(obj) ? "these" : "this",
+            (obj->oartifact && !undiscovered_artifact(obj->oartifact))
+            ? "" : " ");
     (void) safe_qbuf(qbuf, qbuf, "?", obj, xname, simpleonames, "item");
     /* use getlin() to get a name string from the player */
     if (!name_from_player(buf, qbuf, safe_oname(obj)))
@@ -323,6 +326,10 @@ do_oname(struct obj *obj)
               /* any artifact should always pass the has_oname() test
                  but be careful just in case */
               has_oname(obj) ? ONAME(obj) : "The artifact");
+        if (undiscovered_artifact(obj->oartifact)) {
+            fully_identify_obj(obj);
+            update_inventory();
+        }
         return;
     }
 
@@ -469,7 +476,9 @@ name_ok(struct obj *obj)
     if (!obj || obj->oclass == COIN_CLASS)
         return GETOBJ_EXCLUDE;
 
-    if (!obj->dknown || obj->oartifact || obj->otyp == SPE_NOVEL)
+    if (!obj->dknown
+        || (obj->oartifact && !undiscovered_artifact(obj->oartifact))
+        || obj->otyp == SPE_NOVEL)
         return GETOBJ_DOWNPLAY;
 
     return GETOBJ_SUGGEST;
@@ -1059,6 +1068,15 @@ noit_mon_nam(struct monst *mtmp)
                     FALSE);
 }
 
+char *
+noit_or_your_mon_nam(struct monst *mtmp)
+{
+    return x_monnam(mtmp, ARTICLE_THE, (char *) 0,
+                    (has_mgivenname(mtmp) ? (SUPPRESS_SADDLE | SUPPRESS_IT)
+                                          : SUPPRESS_IT),
+                    FALSE);
+}
+
 /* in between noit_mon_nam() and mon_nam(); if the latter would pick "it",
    use "someone" (for humanoids) or "something" (for others) instead */
 char *
@@ -1083,6 +1101,15 @@ char *
 noit_Monnam(struct monst *mtmp)
 {
     char *bp = noit_mon_nam(mtmp);
+
+    *bp = highc(*bp);
+    return bp;
+}
+
+char *
+noit_or_your_Monnam(struct monst *mtmp)
+{
+    char *bp = noit_or_your_mon_nam(mtmp);
 
     *bp = highc(*bp);
     return bp;

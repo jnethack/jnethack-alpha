@@ -1,4 +1,4 @@
-/* NetHack 5.0	mswproc.c	$NHDT-Date: 1717967341 2024/06/09 21:09:01 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.193 $ */
+/* $NHDT-Header: NetHack 5.0 mswproc.c 2026/09/25_13:07:53 NetHack-5.0:1.212 $ */
 /* Copyright (C) 2001 by Alex Kompel */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -32,6 +32,8 @@
 #undef MSWPROC_C
 
 #define LLEN 128
+
+#define ADD_COPY_TO_RAWPRINT
 
 #define NHTRACE_LOG "nhtrace.log"
 
@@ -883,7 +885,8 @@ mswin_display_nhwindow(winid wid, boolean block)
             } else {
                 if ((GetNHApp()->windowlist[wid].type == NHW_MAP)
                     || (GetNHApp()->windowlist[wid].type == NHW_MESSAGE)) {
-                    (void) mswin_nhgetch();
+                    if (!program_state.savefile_completed)
+                        (void) mswin_nhgetch();
                 }
             }
         }
@@ -1376,6 +1379,47 @@ mswin_raw_print_accumulate(const char * str, boolean bold)
     strbuf_append(&raw_print_strbuf, str);
 }
 
+#ifdef ADD_COPY_TO_RAWPRINT
+#pragma comment(lib, "comctl32.lib")
+#pragma comment( \
+    linker,      \
+    "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+
+#define ID_BTN_COPY 1001
+
+void CopyToClipboard(HWND hwnd, const wchar_t* text) {
+    if (!OpenClipboard(hwnd)) return;
+    EmptyClipboard();
+
+    size_t size = (wcslen(text) + 1) * sizeof(wchar_t);
+    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (hMem) {
+        void* pMem = GlobalLock(hMem);
+        if (pMem) {
+            memcpy(pMem, text, size);
+            GlobalUnlock(hMem);
+            SetClipboardData(CF_UNICODETEXT, hMem);
+        } else {
+            GlobalFree(hMem);
+        }
+    }
+    CloseClipboard();
+}
+
+/* This is a callback that intercepts the "Copy" button without closing the dialog */
+HRESULT CALLBACK
+TaskDialogCallback(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam UNUSED,
+                   LONG_PTR lpRefData)
+{
+    if (msg == TDN_BUTTON_CLICKED && wParam == ID_BTN_COPY) {
+        const wchar_t *messageText = (const wchar_t *) lpRefData;
+        CopyToClipboard(hwnd, messageText);
+        return S_FALSE; // Returning S_FALSE keeps the dialog open
+    }
+    return S_OK;
+}
+#endif /* ADD_COPY_TO_RAWPRINT */
+
 /*
  * mswin_raw_print_flush() - display any text found in raw_print_strbuf in a
  *   dialog box and clear raw_print_strbuf.
@@ -1390,11 +1434,47 @@ mswin_raw_print_flush(void)
             || IsDebuggerPresent()
 #endif
                                   ) {
-            TCHAR * wbuf = (TCHAR *) alloc(wlen * sizeof(TCHAR));
+            TCHAR *wbuf = (TCHAR *) alloc(wlen * sizeof(TCHAR));
             if (wbuf != NULL) {
-                NHMessageBox(GetNHApp()->hMainWnd,
-                            NH_A2W(raw_print_strbuf.str, wbuf, wlen),
-                            MB_ICONINFORMATION | MB_OK);
+#ifdef ADD_COPY_TO_RAWPRINT
+
+                /* wchar_t rawprint_text[9000]; */
+                size_t /* sz = SIZE(rawprint_text) * sizeof(wchar_t), */
+                    neededsz = raw_print_strbuf.len * sizeof(wchar_t)
+                               + (1 * sizeof(wchar_t));
+
+                wchar_t *rawprint_text = (wchar_t *) alloc(neededsz);
+
+                if ((size_t) raw_print_strbuf.len < neededsz) {
+                    MultiByteToWideChar(
+                        CP_ACP, 0, raw_print_strbuf.str, -1, rawprint_text,
+                        neededsz);
+
+                    TASKDIALOG_BUTTON buttons[] = { { ID_BTN_COPY, L"Copy" },
+                                                    { IDOK, L"OK" } };
+
+                    TASKDIALOGCONFIG rawprint = { 0 };
+                    rawprint.cbSize = sizeof(rawprint);
+                    rawprint.pszWindowTitle = L"NetHack Path Info";
+                    rawprint.pszMainIcon = TD_ERROR_ICON;
+                    rawprint.pszContent = rawprint_text;
+                    rawprint.pButtons = buttons;
+                    rawprint.cButtons = ARRAYSIZE(buttons);
+                    rawprint.nDefaultButton = IDOK;
+                    rawprint.pfCallback = TaskDialogCallback;
+                    rawprint.lpCallbackData = (LONG_PTR) rawprint_text;
+
+                    TaskDialogIndirect(&rawprint, NULL, NULL, NULL);
+                } else
+#endif /* ADD_COPY_TO_RAWPRINT */
+                    NHMessageBox(GetNHApp()->hMainWnd,
+                                 NH_A2W(raw_print_strbuf.str, wbuf, wlen),
+                                 MB_ICONINFORMATION | MB_OK);
+#ifdef ADD_COPY_TO_RAWPRINT
+                if (rawprint_text) {
+                    free((genericptr_t) rawprint_text);
+                }
+#endif
                 free(wbuf);
             }
         }
@@ -2071,6 +2151,11 @@ mswin_preference_update(const char *pref)
         return;
     }
 
+    if (stricmp(pref, "hilite_pile") == 0) {
+        InvalidateRect(mswin_hwnd_from_winid(WIN_MAP), NULL, TRUE);
+        return;
+    }
+
     if (stricmp(pref, "align_message") == 0
         || stricmp(pref, "align_status") == 0) {
         mswin_layout_main_window(NULL);
@@ -2366,7 +2451,7 @@ logDebug(const char *fmt, ...)
 /* Reading and writing settings from the registry. */
 #define CATEGORYKEY "Software"
 #define COMPANYKEY "NetHack"
-#define PRODUCTKEY "NetHack 5.0.0"
+#define PRODUCTKEY "NetHack 5.0.1"
 #define SETTINGSKEY "Settings"
 #define MAINSHOWSTATEKEY "MainShowState"
 #define MAINMINXKEY "MainMinX"

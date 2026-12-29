@@ -1,4 +1,4 @@
-/* NetHack 5.0	options.c	$NHDT-Date: 1737556914 2025/01/22 06:41:54 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.753 $ */
+/* $NHDT-Header: NetHack 5.0 options.c 2026/09/30_14:47:34 NetHack-5.0:1.799 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2008. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -307,34 +307,39 @@ static const struct objsymopt objsymvals[] = {
  */
 typedef struct {
     const char *name;
-    char cmd;
+    int cmd;
     const char *desc;
+    char key;
 } menu_cmd_t;
 
-static const menu_cmd_t default_menu_cmd_info[] = {
-    { "menu_next_page",     MENU_NEXT_PAGE,     "Go to next page" },
-    { "menu_previous_page", MENU_PREVIOUS_PAGE, "Go to previous page" },
-    { "menu_first_page",    MENU_FIRST_PAGE,    "Go to first page" },
-    { "menu_last_page",     MENU_LAST_PAGE,     "Go to last page" },
-    { "menu_select_all",    MENU_SELECT_ALL,
-                            "Select all items in entire menu" },
-    { "menu_invert_all",    MENU_INVERT_ALL,
-                            "Invert selection for all items" },
-    { "menu_deselect_all",  MENU_UNSELECT_ALL,
-                            "Unselect all items in entire menu" },
-    { "menu_select_page",   MENU_SELECT_PAGE,
-                            "Select all items on current page" },
-    { "menu_invert_page",   MENU_INVERT_PAGE,
-                            "Invert current page's selections" },
-    { "menu_deselect_page", MENU_UNSELECT_PAGE,
-                            "Unselect all items on current page" },
-    { "menu_search",        MENU_SEARCH,
-                            "Search and invert matching items" },
-    { "menu_shift_right",   MENU_SHIFT_RIGHT,
-                            "Pan current page to right (perm_invent only)" },
-    { "menu_shift_left",    MENU_SHIFT_LEFT,
-                            "Pan current page to left (perm_invent only)" },
-    { (char *) 0, '\0', (char *) 0 }
+static const menu_cmd_t default_menu_cmd_info[NUM_MENUCMDS] = {
+    { (char *) 0, '\0', (char *) 0, '\0' },
+    { "menu_next_page",     MENUCMD_NEXT_PAGE,
+      "Go to next page", DEF_MENUCH_NEXT_PAGE },
+    { "menu_previous_page", MENUCMD_PREVIOUS_PAGE,
+      "Go to previous page", DEF_MENUCH_PREVIOUS_PAGE },
+    { "menu_first_page",    MENUCMD_FIRST_PAGE,
+      "Go to first page", DEF_MENUCH_FIRST_PAGE },
+    { "menu_last_page",     MENUCMD_LAST_PAGE,
+      "Go to last page", DEF_MENUCH_LAST_PAGE },
+    { "menu_select_all",    MENUCMD_SELECT_ALL,
+      "Select all items in entire menu", DEF_MENUCH_SELECT_ALL },
+    { "menu_invert_all",    MENUCMD_INVERT_ALL,
+      "Invert selection for all items", DEF_MENUCH_INVERT_ALL },
+    { "menu_deselect_all",  MENUCMD_UNSELECT_ALL,
+      "Unselect all items in entire menu", DEF_MENUCH_UNSELECT_ALL },
+    { "menu_select_page",   MENUCMD_SELECT_PAGE,
+      "Select all items on current page", DEF_MENUCH_SELECT_PAGE },
+    { "menu_invert_page",   MENUCMD_INVERT_PAGE,
+      "Invert current page's selections", DEF_MENUCH_INVERT_PAGE },
+    { "menu_deselect_page", MENUCMD_UNSELECT_PAGE,
+      "Unselect all items on current page", DEF_MENUCH_UNSELECT_PAGE },
+    { "menu_search",        MENUCMD_SEARCH,
+      "Search and invert matching items", DEF_MENUCH_SEARCH },
+    { "menu_shift_right",   MENUCMD_SHIFT_RIGHT,
+      "Pan current page to right (perm_invent only)", DEF_MENUCH_SHIFT_RIGHT },
+    { "menu_shift_left",    MENUCMD_SHIFT_LEFT,
+      "Pan current page to left (perm_invent only)", DEF_MENUCH_SHIFT_LEFT }
 };
 
 static const char n_currently_set[] = "(%d currently set)";
@@ -558,6 +563,7 @@ parseoptions(
         got_match = FALSE;
 
         if (allopt[i].pfx) {
+            assert(allopt[i].name != NULL);
             if (str_start_is(opts, allopt[i].name, TRUE)) {
                 matchidx = i;
                 got_match = pfx_match = TRUE;
@@ -697,7 +703,7 @@ check_misc_menu_command(char *opts, char *op UNUSED)
     const char *name_to_check;
 
     /* check for menu command mapping */
-    for (i = 0; default_menu_cmd_info[i].name; i++) {
+    for (i = MENUCMD_NONE+1; i < NUM_MENUCMDS; i++) {
         name_to_check = default_menu_cmd_info[i].name;
         if (match_optname(opts, name_to_check,
                           (int) strlen(name_to_check), TRUE))
@@ -2558,6 +2564,14 @@ optfn_name(
 
         if ((op = string_for_env_opt(allopt[optidx].name, opts, FALSE))
             != empty_optstr) {
+#ifdef WIN32
+            /*
+             * Under windows, if we already set flags.debug with -D
+             * on the command line, leave that alone.
+             */
+            if (flags.debug && !strcmpi(svp.plname, "wizard"))
+                return optn_ok;
+#endif
             nmcpy(svp.plname, op, PL_NSIZ);
         } else
             return optn_err;
@@ -2730,7 +2744,7 @@ optfn_palette(
 }
 
 #if 0
-/* old MACOS9 OS9 code */
+/* old MAC68K OS9 code */
 staticfn int
 optfn_palette(
     int optidx UNUSED, int req, boolean negated UNUSED,
@@ -3032,8 +3046,8 @@ optfn_paranoid_confirmation(
                          " %s", paranoia[i].argname);
         }
         /* note: always leaves enough room for caller to tack on '\n' */
-        opts[0] = '\0';
-        (void) strncat(opts, tmpbuf[0] ? &tmpbuf[1] : "none", BUFSZ - 1);
+        Snprintf(opts, BUFSZ - 1, "%s",
+                 tmpbuf[0] ? &tmpbuf[1] : "none");
         return optn_ok;
     }
     if (req == do_handler) {
@@ -4223,11 +4237,11 @@ optfn_symset(
     if (req == do_handler) {
         int reslt;
 
-        if (!glyphid_cache_status())
-            fill_glyphid_cache();
+        if (!glyphname_hash_indices_loaded())
+            populate_glyphname_hash_indices();
         reslt = handler_symset(optidx);
-        if (glyphid_cache_status())
-            free_glyphid_cache();
+        if (glyphname_hash_indices_loaded())
+            empty_glyphname_hash_indices();
         /* apply_customizations(gc.currentgraphics,
                         (do_custom_colors | do_custom_symbols)); */
         return reslt;
@@ -5107,7 +5121,7 @@ pfxfn_font(int optidx, int req, boolean negated, char *opts, char *op)
         if (opttype > 0
             && (op = string_for_opt(opts, FALSE)) != empty_optstr) {
             wc_set_font_name(opttype, op);
-#ifdef MACOS9
+#ifdef MAC68K
             set_font_name(opttype, op);
 #endif
             return optn_ok;
@@ -5313,9 +5327,15 @@ optfn_boolean(
 #ifndef IDLECHECKPOINT
         case opt_idlecheckpoint:
             pline("There is no underlying support for 'idlecheckpoint'"
-                  " compiled in."); 
+                  " compiled in.");
             iflags.idlecheckpoint = FALSE;
             give_opt_msg = FALSE;
+            break;
+#endif
+#ifdef WIN32CON
+        case opt_windowsterminal:
+            iflags.wt_how =
+                (negated) ? wt_in_config_negated : wt_in_config_not_negated;
             break;
 #endif
         default:
@@ -5427,6 +5447,11 @@ optfn_boolean(
             break;
         case opt_accessiblemsg:
             a11y.msg_loc.x = a11y.msg_loc.y = 0;
+            break;
+        case opt_wraptext:
+#if defined(CURSES_GRAPHICS)
+            go.opt_need_redraw = TRUE;
+#endif
             break;
         default:
             break;
@@ -5694,8 +5719,13 @@ handler_disclose(void)
     start_menu(tmpwin, MENU_BEHAVE_STANDARD);
     any = cg.zeroany;
     for (i = 0; i < NUM_DISCLOSURE_OPTIONS; i++) {
-        Sprintf(buf, "%-12s[%c%c]", disclosure_names[i],
-                flags.end_disclose[i], disclosure_options[i]);
+        if (iflags.menu_tab_sep) {
+            Sprintf(buf, "%s\t[%c%c]", disclosure_names[i],
+                    flags.end_disclose[i], disclosure_options[i]);
+        } else {
+            Sprintf(buf, "%-12s[%c%c]", disclosure_names[i],
+                    flags.end_disclose[i], disclosure_options[i]);
+        }
         any.a_int = i + 1;
         add_menu(tmpwin, &nul_glyphinfo, &any, disclosure_options[i],
                  0, ATR_NONE, clr, buf, MENU_ITEMFLAGS_NONE);
@@ -6791,12 +6821,12 @@ complain_about_duplicate(int optidx)
 {
     char buf[BUFSZ];
 
-#ifdef MACOS9
+#ifdef MAC68K
     /* the Mac has trouble dealing with the output of messages while
      * processing the config file.  That should get fixed one day.
      * For now just return.
      */
-#else /* !MACOS9 */
+#else /* !MAC68K */
     buf[0] = '\0';
     if (using_alias)
         Sprintf(buf, " (via alias: %s)", allopt[optidx].alias);
@@ -6804,7 +6834,7 @@ complain_about_duplicate(int optidx)
                      (allopt[optidx].opttyp == CompOpt) ? "compound"
                                                         : "boolean",
                      allopt[optidx].name, buf);
-#endif /* ?MACOS9 */
+#endif /* ?MAC68K */
     return;
 }
 
@@ -7150,9 +7180,16 @@ initoptions_init(void)
             gc.cmdline_windowsys = NULL;
     }
 
-    /* make any symbol parsing quicker */
-    if (!glyphid_cache_status())
-        fill_glyphid_cache();
+    /* make any symbol parsing quicker, but only if
+     * gd.disable_glyphname_hash_indices_prefill is not set to TRUE */
+#ifndef MAC68K
+    /* Skip on classic Mac OS — the prefill iterates thousands of glyphs
+       (Sprintf + hash insertions), taking ~2 minutes on a 68030.  Lazy
+       lookup on first use is cheaper; the cache is only needed for glyph
+       name lookups in config files. */
+    if (!glyphname_hash_indices_loaded() && !gd.disable_glyphname_hash_indices_prefill)
+        populate_glyphname_hash_indices();
+#endif
 
     /* set up the command parsing */
     reset_commands(TRUE); /* init */
@@ -7324,6 +7361,7 @@ void
 initoptions_finish(void)
 {   nhsym sym = 0;
 
+    disregard_this_option(opt_mention_decor);  /* defer this */
     rcfile();
 
     (void) fruitadd(svp.pl_fruit, (struct fruit *) 0);
@@ -7374,8 +7412,8 @@ initoptions_finish(void)
         iflags.wc_ascii_map = FALSE, iflags.wc_tiled_map = TRUE;
 
 #ifdef ENHANCED_SYMBOLS
-    if (glyphid_cache_status())
-        free_glyphid_cache();
+    if (glyphname_hash_indices_loaded())
+        empty_glyphname_hash_indices();
     apply_customizations(gc.currentgraphics,
                          do_custom_symbols | do_custom_colors);
 #endif
@@ -7411,8 +7449,24 @@ allopt_array_init(void)
         memcpy(allopt, allopt_init, sizeof(allopt));
         determine_ambiguities();
         for (i = 0; allopt[i].name; i++) {
-            if (allopt[i].addr)
+            if (allopt[i].addr) {
+#if (NH_DEVEL_STATUS != NH_STATUS_RELEASED \
+     && NH_DEVEL_STATUS != NH_STATUS_POSTRELEASE)
+                if (allopt[i].opttyp == BoolOpt
+                    && allopt[i].initval != allopt[i].opt_in_out)
+                    if (wizard)
+                        impossible("conflicting option init for %s: %s is %s, %s is %s",
+                                   allopt[i].name,
+                                   "opt_in_out",
+                                   allopt[i].opt_in_out ? "on" : "off", "initval",
+                                   allopt[i].initval ? "on" : "off");
+#endif
+#if 0
+                if (allopt[i].opttyp == BoolOpt && i != opt_ascii_map)
+                    allopt[i].initval = allopt[i].opt_in_out;
+#endif
                 *(allopt[i].addr) = allopt[i].initval;
+            }
         }
         heed_all_options();
         /*
@@ -7653,7 +7707,7 @@ parsebindings(char *bindings)
         return ret;
 
     /* is it a menu command? */
-    for (i = 0; default_menu_cmd_info[i].name; i++) {
+    for (i = MENUCMD_NONE+1; i < NUM_MENUCMDS; i++) {
         if (!strcmp(default_menu_cmd_info[i].name, bind)) {
             if (illegal_menu_cmd_key(key)) {
                 config_error_add("Bad menu key %s:%s", visctrl(key), bind);
@@ -8077,47 +8131,81 @@ oc_to_str(char *src, char *dest)
  * maps valid C strings.
  */
 void
-add_menu_cmd_alias(char from_ch, char to_ch)
+add_menu_cmd_alias(char from_ch, int to_cmd)
 {
-    if (gn.n_menu_mapped >= MAX_MENU_MAPPED_CMDS) {
-        pline("out of menu map space.");
-    } else {
-        gm.mapped_menu_cmds[gn.n_menu_mapped] = from_ch;
-        gm.mapped_menu_op[gn.n_menu_mapped] = to_ch;
-        gn.n_menu_mapped++;
-        gm.mapped_menu_cmds[gn.n_menu_mapped] = '\0';
-        gm.mapped_menu_op[gn.n_menu_mapped] = '\0';
-    }
+    int i;
+
+    for (i = 0; i < MAX_MENU_MAPPED_CMDS; i++)
+        if (gm.mapped_menu_cmds[i].cmd == MENUCMD_NONE
+            || (int)gm.mapped_menu_cmds[i].cmd == to_cmd) {
+            gm.mapped_menu_cmds[i].cmd = to_cmd;
+            gm.mapped_menu_cmds[i].key = from_ch;
+            return;
+        }
+    impossible("out of menu map space.");
 }
 
+/* return menu command that corresponds to key ch.
+   returns MENUCMD_NONE if no matching key-cmd pair. */
 char
-get_menu_cmd_key(char ch)
+get_menu_cmd_key(int cmd)
 {
-    char *found = strchr(gm.mapped_menu_op, ch);
+    int i;
 
-    if (found) {
-        int idx = (int) (found - gm.mapped_menu_op);
-
-        ch = gm.mapped_menu_cmds[idx];
-    }
-    return ch;
+    for (i = 0; i < MAX_MENU_MAPPED_CMDS; i++)
+        if ((int)gm.mapped_menu_cmds[i].cmd == cmd)
+            return gm.mapped_menu_cmds[i].key;
+    return '\0';
 }
 
-/*
- * Map the given character to its corresponding menu command.  If it
- * doesn't match anything, just return the original.
- */
-char
-map_menu_cmd(char ch)
+/* return MENUCMD_foo bound to key ch,
+   or MENUCMD_NONE if the key is not bound to any menu command */
+int
+get_menu_key_cmd(char ch)
 {
-    char *found = strchr(gm.mapped_menu_cmds, ch);
+    int i;
 
-    if (found) {
-        int idx = (int) (found - gm.mapped_menu_cmds);
+    for (i = 0; i < MAX_MENU_MAPPED_CMDS; i++)
+        if (gm.mapped_menu_cmds[i].key == ch)
+            return gm.mapped_menu_cmds[i].cmd;
+    return MENUCMD_NONE;
 
-        ch = gm.mapped_menu_op[idx];
-    }
-    return ch;
+}
+
+/* get the index of the matching entry */
+int
+get_menu_key_cmd_idx_by_key(char ch)
+{
+    int i;
+
+    for (i = 0; i < MAX_MENU_MAPPED_CMDS; i++)
+        if (gm.mapped_menu_cmds[i].key == ch)
+            return i;
+    return MAX_MENU_MAPPED_CMDS;
+}
+
+/* get the index of the matching cmd entry */
+int
+get_menu_key_cmd_idx_by_cmd(enum menu_keyb_cmds cmd)
+{
+    int i;
+
+    for (i = 0; i < MAX_MENU_MAPPED_CMDS; i++)
+        if (gm.mapped_menu_cmds[i].cmd == cmd)
+            return i;
+    return MAX_MENU_MAPPED_CMDS;
+}
+
+/* initialize the default menu command keys */
+void
+init_default_menu_keys(void)
+{
+    int i;
+
+    for (i = MENUCMD_NONE+1; i < NUM_MENUCMDS; i++)
+        if (default_menu_cmd_info[i].key)
+            add_menu_cmd_alias(default_menu_cmd_info[i].key,
+                               default_menu_cmd_info[i].cmd);
 }
 
 /* get keystrokes that are used for menu scrolling operations which apply;
@@ -8137,12 +8225,12 @@ collect_menu_keys(
         uchar maskindx;
     };
     static const struct menuscrollinfo scroll_keys[] = {
-        { MENU_FIRST_PAGE,    1 },
-        { MENU_PREVIOUS_PAGE, 1 },
-        { MENU_NEXT_PAGE,     2 },
-        { MENU_LAST_PAGE,     2 },
-        { MENU_SHIFT_LEFT,    4 },
-        { MENU_SHIFT_RIGHT,   8 },
+        { MENUCMD_FIRST_PAGE,    1 },
+        { MENUCMD_PREVIOUS_PAGE, 1 },
+        { MENUCMD_NEXT_PAGE,     2 },
+        { MENUCMD_LAST_PAGE,     2 },
+        { MENUCMD_SHIFT_LEFT,    4 },
+        { MENUCMD_SHIFT_RIGHT,   8 },
     };
     int i;
 
@@ -8219,7 +8307,7 @@ fruitadd(char *str, struct fruit *replace_fruit)
         }
         if (found || numeric
             /* these checks for applying food attributes to actual items
-               are case sensitive; "glob of foo" is caught by 'found'
+               are case-sensitive; "glob of foo" is caught by 'found'
                if 'foo' is a valid glob; when not valid, allow it as-is */
             || !strncmp(svp.pl_fruit, "cursed ", 7)
             || !strncmp(svp.pl_fruit, "uncursed ", 9)
@@ -8946,9 +9034,10 @@ doset(void) /* changing options via menu by Per Liboriussen */
                     getlin(buf, abuf);
                     if (abuf[0] == '\033')
                         continue;
-                    Sprintf(buf, "%s:", allopt[opt_indx].name);
-                    (void) strncat(eos(buf), abuf,
-                                   (sizeof buf - 1 - strlen(buf)));
+                    Snprintf(buf, sizeof buf,
+                             "%s:%s",
+                             allopt[opt_indx].name,
+                             abuf);
                     /* pass the buck */
                     (void) parseoptions(buf, FALSE, FALSE);
                 }
@@ -9095,16 +9184,16 @@ show_menu_controls(winid win, boolean dolist)
     putstr(win, 0, "Menu control keys:");
     if (dolist) { /* key bindings help: '?i' */
         int i;
-        char ch;
+        int cmd;
 
         fmt = "%-7s %s";
-        for (i = 0; default_menu_cmd_info[i].desc; i++) {
-            ch = default_menu_cmd_info[i].cmd;
-            if ((ch == MENU_SHIFT_RIGHT
-                 || ch == MENU_SHIFT_LEFT) && !has_menu_shift)
+        for (i = MENUCMD_NONE+1; i < NUM_MENUCMDS; i++) {
+            cmd = default_menu_cmd_info[i].cmd;
+            if ((cmd == MENUCMD_SHIFT_RIGHT
+                 || cmd == MENUCMD_SHIFT_LEFT) && !has_menu_shift)
                 continue;
             Sprintf(buf, fmt,
-                    visctrl(get_menu_cmd_key(ch)),
+                    visctrl(get_menu_cmd_key(cmd)),
                     default_menu_cmd_info[i].desc);
             putstr(win, 0, buf);
         }
@@ -9118,48 +9207,48 @@ show_menu_controls(winid win, boolean dolist)
         Sprintf(buf, mc_altfmt, "", " Menu", " Page");
         putstr(win, 0, buf);
         Sprintf(buf, mc_fmt, "Select",
-                visctrl(get_menu_cmd_key(MENU_SELECT_ALL)),
-                visctrl(get_menu_cmd_key(MENU_SELECT_PAGE)));
+                visctrl(get_menu_cmd_key(MENUCMD_SELECT_ALL)),
+                visctrl(get_menu_cmd_key(MENUCMD_SELECT_PAGE)));
         putstr(win, 0, buf);
         Sprintf(buf, mc_fmt, "Invert",
-                visctrl(get_menu_cmd_key(MENU_INVERT_ALL)),
-                visctrl(get_menu_cmd_key(MENU_INVERT_PAGE)));
+                visctrl(get_menu_cmd_key(MENUCMD_INVERT_ALL)),
+                visctrl(get_menu_cmd_key(MENUCMD_INVERT_PAGE)));
         putstr(win, 0, buf);
         Sprintf(buf, mc_fmt, "Deselect",
-                visctrl(get_menu_cmd_key(MENU_UNSELECT_ALL)),
-                visctrl(get_menu_cmd_key(MENU_UNSELECT_PAGE)));
+                visctrl(get_menu_cmd_key(MENUCMD_UNSELECT_ALL)),
+                visctrl(get_menu_cmd_key(MENUCMD_UNSELECT_PAGE)));
         putstr(win, 0, buf);
         putstr(win, 0, "");
         Sprintf(buf, mc_fmt, "Go to",
-                visctrl(get_menu_cmd_key(MENU_NEXT_PAGE)),
+                visctrl(get_menu_cmd_key(MENUCMD_NEXT_PAGE)),
                 "Next page");
         putstr(win, 0, buf);
         Sprintf(buf, mc_fmt, "",
-                visctrl(get_menu_cmd_key(MENU_PREVIOUS_PAGE)),
+                visctrl(get_menu_cmd_key(MENUCMD_PREVIOUS_PAGE)),
                 "Previous page");
         putstr(win, 0, buf);
         Sprintf(buf, mc_fmt, "",
-                visctrl(get_menu_cmd_key(MENU_FIRST_PAGE)),
+                visctrl(get_menu_cmd_key(MENUCMD_FIRST_PAGE)),
                 "First page");
         putstr(win, 0, buf);
         Sprintf(buf, mc_fmt, "",
-                visctrl(get_menu_cmd_key(MENU_LAST_PAGE)),
+                visctrl(get_menu_cmd_key(MENUCMD_LAST_PAGE)),
                 "Last page");
         putstr(win, 0, buf);
         if (has_menu_shift) {
             Sprintf(buf, mc_fmt, "Pan view",
-                    visctrl(get_menu_cmd_key(MENU_SHIFT_RIGHT)),
+                    visctrl(get_menu_cmd_key(MENUCMD_SHIFT_RIGHT)),
                     "Right (perm_invent only)");
             putstr(win, 0, buf);
             Sprintf(buf, mc_fmt, "",
-                    visctrl(get_menu_cmd_key(MENU_SHIFT_LEFT)),
+                    visctrl(get_menu_cmd_key(MENUCMD_SHIFT_LEFT)),
                     "Left");
             putstr(win, 0, buf);
         }
         putstr(win, 0, "");
         Sprintf(buf, mc_fmt, "Search",
-                visctrl(get_menu_cmd_key(MENU_SEARCH)),
-                "Exter a target string and invert all matching entries");
+                visctrl(get_menu_cmd_key(MENUCMD_SEARCH)),
+                "Enter a target string and invert all matching entries");
         putstr(win, 0, buf);
         /* separator before hardcoded */
         putstr(win, 0, "");
@@ -9431,7 +9520,7 @@ static const char *opt_intro[] = {
     "                 NetHack Options Help:", "",
 #define CONFIG_SLOT 3 /* fill in next value at run-time */
     (char *) 0,
-#if !defined(MICRO) && !defined(MACOS9)
+#if !defined(MICRO) && !defined(MAC68K)
     "or use `NETHACKOPTIONS=\"<options>\"' in your environment",
 #endif
     "(<options> is a list of options separated by commas)",
@@ -9613,8 +9702,8 @@ all_options_menucolors(strbuf_t *sbuf)
         tmp = arr[i-1];
         const char *sattr = attr2attrname(tmp->attr);
         const char *sclr = clr2colorname(tmp->color);
-        Sprintf(buf, "MENUCOLOR=\"%s\"=%s%s%s\n",
-                tmp->origstr,
+        Snprintf(buf, sizeof buf, "MENUCOLOR=\"%s\"=%s%s%s\n",
+                 tmp->origstr,
                 sclr,
                 (tmp->attr != ATR_NONE) ? "&" : "",
                 (tmp->attr != ATR_NONE) ? sattr : "");
@@ -9632,8 +9721,8 @@ all_options_msgtypes(strbuf_t *sbuf)
 
     while (tmp) {
         const char *mtype = msgtype2name(tmp->msgtype);
-        Sprintf(buf, "MSGTYPE=%s \"%s\"\n",
-                mtype, tmp->pattern);
+        Snprintf(buf, sizeof buf, "MSGTYPE=%s \"%s\"\n",
+                 mtype, tmp->pattern);
         strbuf_append(sbuf, buf);
         tmp = tmp->next;
     }
@@ -9646,8 +9735,8 @@ all_options_apes(strbuf_t *sbuf)
     char buf[BUFSZ];
 
     while (tmp) {
-        Sprintf(buf, "autopickup_exception=\"%c%s\"\n",
-                tmp->grab ? '<' : '>', tmp->pattern);
+        Snprintf(buf, sizeof buf, "autopickup_exception=\"%c%s\"\n",
+                 tmp->grab ? '<' : '>', tmp->pattern);
         strbuf_append(sbuf, buf);
         tmp = tmp->next;
     }
@@ -10184,6 +10273,9 @@ heed_all_options(void)
 {
     int i;
 
+    /* ensure OPTIONS= lines are enabled */
+    heed_this_config_statement(0); /* index 0 == OPTIONS */
+
     for (i = 0; i < OPTCOUNT; i++)
         allopt[i].disregarded = FALSE;
 }
@@ -10200,6 +10292,9 @@ disregard_all_options(void)
 void
 heed_this_option(enum opt optidx)
 {
+    /* ensure OPTIONS= lines are enabled */
+    heed_this_config_statement(0);  /* index 0 == OPTIONS */
+
     if (optidx >= 0 && optidx < (enum opt) OPTCOUNT)
          allopt[optidx].disregarded = FALSE;
 }

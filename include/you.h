@@ -1,4 +1,4 @@
-/* NetHack 5.0	you.h	$NHDT-Date: 1702349061 2023/12/12 02:44:21 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.75 $ */
+/* $NHDT-Header: NetHack 5.0 you.h 2026/06/20_22:26:43 NetHack-5.0:1.91 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -163,7 +163,7 @@ struct u_conduct {     /* number of times... */
     long reserved1;
     long reserved2;
     long reserved3;
-    long reserved4;
+    long failed_wishes; /* consumes reserved4 */
 };
 
 struct u_roleplay {
@@ -548,6 +548,7 @@ struct _hitmon_data {
     boolean dryit;
     boolean doreturn;
     boolean retval;
+    boolean obj_gone; /* obj was used up; the helpers get it by value */
     char saved_oname[BUFSZ];
 };
 

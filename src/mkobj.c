@@ -1,4 +1,4 @@
-/* NetHack 5.0	mkobj.c	$NHDT-Date: 1764044196 2025/11/24 20:16:36 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.326 $ */
+/* $NHDT-Header: NetHack 5.0 mkobj.c 2026/08/18_14:24:35 NetHack-5.0:1.338 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -10,6 +10,7 @@ staticfn void mkobj_erosions(struct obj *);
 staticfn void mkbox_cnts(struct obj *);
 staticfn unsigned nextoid(struct obj *, struct obj *);
 staticfn void mksobj_init(struct obj **, boolean);
+staticfn struct obj *mandatory_initializations(struct obj *);
 staticfn int item_on_ice(struct obj *);
 staticfn void shrinking_glob_gone(struct obj *);
 staticfn void obj_timer_checks(struct obj *, coordxy, coordxy, int);
@@ -264,10 +265,8 @@ mksobj_migr_to_species(
     return otmp;
 }
 
-/* mkobj(): select a type of item from a class, use mksobj() to create it;
-   result is always non-Null */
-struct obj *
-mkobj(int oclass, boolean artif)
+int
+mkobj_otyp_from_oclass(int oclass)
 {
     int tprob, i, prob;
 
@@ -296,8 +295,16 @@ mkobj(int oclass, boolean artif)
         impossible("probtype error, oclass=%d i=%d", (int) oclass, i);
         i = svb.bases[oclass];
     }
+    return i;
+}
 
-    return mksobj(i, TRUE, artif);
+/* mkobj(): select a type of item from a class using mkobj_otyp_from_oclass(),
+   use mksobj() to create it;
+   result is always non-Null */
+struct obj *
+mkobj(int oclass, boolean artif)
+{
+    return mksobj(mkobj_otyp_from_oclass(oclass), TRUE, artif);
 }
 
 staticfn void
@@ -989,8 +996,7 @@ mksobj_init(struct obj **obj, boolean artif)
         case TALLOW_CANDLE:
         case WAX_CANDLE:
             otmp->spe = 1;
-            otmp->age = 20L * /* 400 or 200 */
-                        (long) objects[otmp->otyp].oc_cost;
+            otmp->age = candle_max_burn_time(otmp);
             otmp->lamplit = 0;
             otmp->quan = 1L + (long) (rn2(2) ? rn2(7) : 0);
             blessorcurse(otmp, 5);
@@ -1174,30 +1180,12 @@ mksobj_init(struct obj **obj, boolean artif)
         otmp->opoisoned = 1;
 }
 
-/* mksobj(): create a specific type of object; result is always non-Null */
-struct obj *
-mksobj(int otyp, boolean init, boolean artif)
+staticfn struct obj *
+mandatory_initializations(struct obj *otmp)
 {
-    struct obj *otmp;
-    char let = objects[otyp].oc_class;
+    /* some things must get done (corpsenm, timers)
+       even if mksobj(,init == 0,) */
 
-    otmp = newobj();
-    *otmp = cg.zeroobj;
-    otmp->age = max(svm.moves, 1L);
-    otmp->o_id = next_ident();
-    otmp->quan = 1L;
-    otmp->oclass = let;
-    otmp->otyp = otyp;
-    otmp->where = OBJ_FREE;
-    unknow_object(otmp); /* set up dknown and known: non-0 for some things */
-    otmp->corpsenm = NON_PM;
-    otmp->lua_ref_cnt = 0;
-    otmp->pickup_prev = 0;
-
-    if (init)
-        mksobj_init(&otmp, artif);
-
-    /* some things must get done (corpsenm, timers) even if init = 0 */
     switch ((otmp->oclass == POTION_CLASS && otmp->otyp != POT_OIL)
             ? POT_WATER
             : otmp->otyp) {
@@ -1250,11 +1238,37 @@ mksobj(int otyp, boolean init, boolean artif)
     }
 
     /* unique objects may have an associated artifact entry */
-    if (objects[otyp].oc_unique && !otmp->oartifact) {
+    if (objects[otmp->otyp].oc_unique && !otmp->oartifact) {
         /* mk_artifact() with otmp and A_NONE will never return NULL */
         otmp = mk_artifact(otmp, (aligntyp) A_NONE, 99, FALSE);
     }
     otmp->owt = weight(otmp);
+    return otmp;
+}
+
+/* mksobj(): create a specific type of object; result is always non-Null */
+struct obj *
+mksobj(int otyp, boolean init, boolean artif)
+{
+    struct obj *otmp;
+    char let = objects[otyp].oc_class;
+
+    otmp = newobj();
+    *otmp = cg.zeroobj;
+    otmp->age = max(svm.moves, 1L);
+    otmp->o_id = next_ident();
+    otmp->quan = 1L;
+    otmp->oclass = let;
+    otmp->otyp = otyp;
+    otmp->where = OBJ_FREE;
+    unknow_object(otmp); /* set up dknown and known: non-0 for some things */
+    otmp->corpsenm = NON_PM;
+    otmp->lua_ref_cnt = 0;
+    otmp->pickup_prev = 0;
+
+    if (init)
+        mksobj_init(&otmp, artif);
+    otmp = mandatory_initializations(otmp);
     return otmp;
 }
 
@@ -1371,12 +1385,12 @@ long
 rider_revival_time(struct obj *body, boolean retry)
 {
     long when;
-    long minturn = retry ? 3L : (body->corpsenm == PM_DEATH) ? 6L : 12L;
+    long minturn = retry ? 3L : (body->corpsenm == PM_DEATH) ? 12L : 18L;
 
-    /* Riders have a 1/3 chance per turn of reviving after 12, 6, or 3 turns.
+    /* Riders have a 1/4 chance per turn of reviving after 12, 6, or 3 turns.
        Always revive by 67. */
     for (when = minturn; when < 67L; when++)
-        if (!rn2(3))
+        if (!rn2(4))
             break;
     return when;
 }
@@ -1510,7 +1524,7 @@ shrink_glob(
             shrink = FALSE, gone = FALSE, updinv = FALSE;
     struct obj *contnr = (obj->where == OBJ_CONTAINED) ? obj->ocontainer : 0,
                *topcontnr = 0;
-    unsigned old_top_owt = 0;
+    unsigned old_top_owt = 0, old_owt = obj->owt;
 
     if (!obj->globby) {
         impossible("shrink_glob for non-glob [%d: %s]?",
@@ -1539,12 +1553,25 @@ shrink_glob(
             obj->owt = 0; /* not required; accurately reflects obj's state */
             shrinking_glob_gone(obj);
         } else {
-            /* shrank but not gone; reduce remaining weight */
+
+            /* shrank but not gone; reduce remaining weight
+               and food-content (if needed) */
             obj->owt -= (unsigned) delta;
             /* when contained, update container's weight (recursively if
                nested); won't be in a container carried by hero (since
                catching up for lost time never applies in that situation)
                but might be in one on floor or one carried by a monster */
+            if (old_owt && obj->oeaten) {
+                unsigned percent_reduction = 100 - ((obj->owt * 100) / old_owt),
+                         oeaten_reduction;
+
+                /* reduce remaining nutrition by same percentage */
+                oeaten_reduction = (percent_reduction * obj->oeaten + 50) / 100;
+
+                if (oeaten_reduction <= obj->oeaten)
+                    obj->oeaten -= oeaten_reduction;
+
+            }
             if (contnr)
                 container_weight(contnr);
             /* resume regular shrinking */
@@ -1674,6 +1701,8 @@ shrinking_glob_gone(struct obj *obj)
 {
     xint16 owhere = obj->where;
 
+    /* obfree() should take care of eating_glob() food fixups */
+
     if (owhere == OBJ_INVENT) {
         if (obj->owornmask) {
             remove_worn_item(obj, FALSE);
@@ -1760,6 +1789,7 @@ bless(struct obj *otmp)
         (void) stop_timer(FIG_TRANSFORM, obj_to_any(otmp));
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
     return;
 }
 
@@ -1777,6 +1807,7 @@ unbless(struct obj *otmp)
         otmp->owt = weight(otmp);
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
 }
 
 void
@@ -1815,6 +1846,7 @@ curse(struct obj *otmp)
     }
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
     return;
 }
 
@@ -1834,6 +1866,7 @@ uncurse(struct obj *otmp)
         (void) stop_timer(FIG_TRANSFORM, obj_to_any(otmp));
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
     return;
 }
 
@@ -2354,7 +2387,7 @@ place_object(struct obj *otmp, coordxy x, coordxy y)
     otmp->where = OBJ_FLOOR;
 
     /* if placed outside of shop, no_charge is no longer applicable */
-    if (otmp->no_charge && !costly_spot(x, y)
+    if (level_status.shkready && otmp->no_charge && !costly_spot(x, y)
         && !costly_adjacent(find_objowner(otmp, x, y), x, y))
         otmp->no_charge = 0;
 
@@ -2757,8 +2790,8 @@ dealloc_obj(struct obj *obj)
         panic("dealloc_obj with nobj");
     if (obj->cobj)
         panic("dealloc_obj with cobj");
-    if (obj == &hands_obj) {
-        impossible("dealloc_obj with hands_obj");
+    if (Is_pseudoobj(obj)) {
+        impossible("dealloc_obj with pseudoobj");
         return;
     }
 
@@ -2783,6 +2816,8 @@ dealloc_obj(struct obj *obj)
         gt.thrownobj = 0;
     if (obj == gk.kickedobj)
         gk.kickedobj = 0;
+    if (obj == gc.current_wand)
+        gc.current_wand = 0;
     if (obj == svc.context.tin.tin) {
         svc.context.tin.tin = (struct obj *) 0;
         svc.context.tin.o_id = 0;

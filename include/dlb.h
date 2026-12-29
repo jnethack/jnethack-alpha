@@ -1,4 +1,4 @@
-/* NetHack 5.0	dlb.h	$NHDT-Date: 1596498534 2020/08/03 23:48:54 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.12 $ */
+/* $NHDT-Header: NetHack 5.0 dlb.h 2026/06/20_22:26:43 NetHack-5.0:1.21 $ */
 /* Copyright (c) Kenneth Lorber, Bethesda, Maryland, 1993. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -9,7 +9,7 @@
 #ifdef DLB
 
 /* implementations */
-#if defined(MACOS9) && !defined(MACOS9_CROSS)
+#if defined(MAC68K) && !defined(MAC68K_CROSS)
 #define DLBRSRC /* use Mac resources */
 #else
 #define DLBLIB /* use a set of external files */
@@ -48,7 +48,7 @@ extern char *build_dlb_filename(const char *);
 #endif
 #endif
 #ifndef FILENAME_CMP
-#define FILENAME_CMP strcmp /* case sensitive */
+#define FILENAME_CMP strcmp /* case-sensitive */
 #endif
 
 #endif /* DLBLIB */

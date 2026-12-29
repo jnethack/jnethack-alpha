@@ -1,4 +1,5 @@
-/* NetHack 5.0	thintile.c	$NHDT-Date: 1596498337 2020/08/03 23:45:37 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.11 $ */
+/* $NHDT-Header: NetHack 5.0 thintile.c 2026/06/20_22:26:43 NetHack-5.0:1.16 $ */
+/*   Copyright (c) Janet Walz 2002                                  */
 /*   Copyright (c) NetHack Development Team 1995                    */
 /*   NetHack may be freely redistributed.  See license for details. */
 

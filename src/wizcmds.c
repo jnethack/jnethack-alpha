@@ -1,4 +1,4 @@
-/* NetHack 5.0	wizcmds.c	$NHDT-Date: 1736530208 2025/01/10 09:30:08 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.21 $ */
+/* $NHDT-Header: NetHack 5.0 wizcmds.c 2026/06/20_16:31:14 NetHack-5.0:1.41 $ */
 /*-Copyright (c) Robert Patrick Rankin, 2024. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -97,7 +97,9 @@ makemap_unmakemon(struct monst *mtmp, boolean migratory)
            monsters won't get out of sync; it is not on the map but
            mongone() -> m_detach() -> mon_leaving_level() copes with that */
         mtmp->mstate |= MON_OFFMAP;
-        mtmp->mstate &= ~(MON_MIGRATING | MON_LIMBO | MON_ENDGAME_MIGR);
+        mtmp->mstate &= ~(MON_MIGRATING | MON_LIMBO | MON_ENDGAME_MIGR
+                          | TERRAIN_FALLOUT_MASK);
+        /* FIXME: will post-5.0.0 MON_PARKED need to be dealt with here? */
         mtmp->nmon = fmon;
         fmon = mtmp;
     }
@@ -237,6 +239,89 @@ wiz_detect(void)
 
 RESTORE_WARNING_FORMAT_NONLITERAL
 
+
+int
+wiz_throwranges(void)
+{
+    winid win;
+    int i;
+    struct obj o, *obj = &o;
+    int range, urange;
+    char buf[BUFSZ], buf2[BUFSZ];
+
+    win = create_nhwindow(NHW_TEXT);
+    Sprintf(buf, "throw/hurtle range calculations:");
+    putstr(win, 0, buf);
+    Snprintf(buf2, sizeof buf2, "%-35s %-4s %-1s %-10s %-7s %-6s  %-5s",
+             "name", "owt", (Is_airlevel(&u.uz) || Levitation) ? "^" : " ",
+             "wielded", "t-units", "urange", "range");
+    putstr(win, 0, buf2);
+    putstr(win, 0, "");
+    for (i = 1; i < SIZE(objects); ++i) {
+        o = cg.zeroobj;
+        o.otyp = i;
+        o.quan = 1L;
+        o.owt = weight(obj);
+        o.oclass = objects[i].oc_class;
+        if (i == SLIME_MOLD)
+            continue;
+        if (obj->oclass == ILLOBJ_CLASS)
+            continue;
+        {
+            int throw_units;
+            long wep_mask = 0L;
+            const struct throw_and_return_weapon *arw =
+                autoreturn_weapon(obj);
+            enum toss_types toss_type =
+                (!is_ammo(obj)                    ? hand_tossed_obj
+                 : (ammo_and_launcher(obj, uwep)) ? launcher_fired_ammo
+                                                  : hand_tossed_ammo);
+            boolean crossbowing = (toss_type == launcher_fired_ammo
+                                   && weapon_type(uwep) == P_CROSSBOW),
+                    tethered_weapon =
+                        (arw && arw->tethered && (wep_mask & W_WEP) != 0);
+
+            /* crossbow range is independent of strength */
+            urange = (crossbowing ? 18 : (int) ACURRSTR) / 2;
+            if (toss_type == launcher_fired_ammo) {
+                if (crossbowing)
+                    urange = BOLT_LIM;
+                else
+                    urange++;
+            } else if (toss_type == hand_tossed_ammo
+                       && obj->oclass != GEM_CLASS) {
+                urange = (urange + (2 / 2)) / 2;
+            }
+            throw_units = (obj->otyp == BOULDER) ? 20 : urange;
+
+            calc_othrow_ranges(obj, toss_type, arw, tethered_weapon,
+                              &range, &urange);
+            Snprintf(
+                buf2, sizeof buf2, "%-35s %4d %-1s %-10s %4d  %4d   %4d %-15s",
+                xname(obj), obj->owt,
+                " ",
+                (toss_type == launcher_fired_ammo && uwep)
+                    ? simpleonames(uwep)
+                    : "",
+                throw_units, urange, range,
+                ((range > throw_units) && (obj->otyp == BOULDER))
+                    ? " ok (boulder special case)"
+                : ((range < throw_units - 1) && (obj->owt >= 100))
+                    ? " ok (heavy)"
+                : ((range < throw_units - 1) && (obj->owt >= 60))
+                    ? " ok (medium-heavy)"
+                : ((range < throw_units - 1) && (obj->owt >= 20))
+                    ? " ok (slightly-heavy)"
+                : ((range < throw_units - 1) && (urange - range) > 1) ? " <-"
+                                                                      : "");
+            putstr(win, 0, buf2);
+        }
+    }
+    display_nhwindow(win, TRUE);
+    destroy_nhwindow(win);
+    return ECMD_OK;
+}
+
 /* the #wizkill command - pick targets and reduce them to 0HP;
    by default, the hero is credited/blamed; use 'm' prefix to avoid that */
 int
@@ -359,12 +444,23 @@ wiz_load_lua(void)
         nhl_sandbox_info sbi = {NHL_SB_SAFE | NHL_SB_DEBUGGING,
                 16*1024*1024, 0, 16*1024*1024};
 
+        size_t blen;
+
         buf[0] = '\0';
         getlin("Load which lua file?", buf);
         if (buf[0] == '\033' || buf[0] == '\0')
             return ECMD_CANCEL;
-        if (!strchr(buf, '.'))
-            strcat(buf, ".lua");
+        /* require a .lua suffix: a dot anywhere is not enough (it let
+           "foo.txt" or a path fragment through), and appending must not
+           overflow buf */
+        blen = strlen(buf);
+        if (blen < 4 || strcmp(buf + blen - 4, ".lua") != 0) {
+            if (blen + 4 >= sizeof buf) {
+                pline("That file name is too long.");
+                return ECMD_CANCEL;
+            }
+            Strcat(buf, ".lua");
+        }
         (void) load_lua(buf, &sbi);
     } else
         pline(unavailcmd, ecname_from_fn(wiz_load_lua));
@@ -377,13 +473,21 @@ wiz_load_splua(void)
 {
     if (wizard) {
         char buf[BUFSZ];
+        size_t blen;
 
         buf[0] = '\0';
         getlin("Load which des lua file?", buf);
         if (buf[0] == '\033' || buf[0] == '\0')
             return ECMD_CANCEL;
-        if (!strchr(buf, '.'))
-            strcat(buf, ".lua");
+        /* require a .lua suffix; appending must not overflow buf */
+        blen = strlen(buf);
+        if (blen < 4 || strcmp(buf + blen - 4, ".lua") != 0) {
+            if (blen + 4 >= sizeof buf) {
+                pline("That file name is too long.");
+                return ECMD_CANCEL;
+            }
+            Strcat(buf, ".lua");
+        }
 
         lspo_reset_level(NULL);
         (void) load_special(buf);
@@ -1945,14 +2049,16 @@ wiz_custom(void)
 #endif
         menu_item *pick_list = (menu_item *) 0;
 
-        if (!glyphid_cache_status())
-            fill_glyphid_cache();
+        if (!glyphname_hash_indices_loaded())
+            populate_glyphname_hash_indices();
 
         win = create_nhwindow(NHW_MENU);
         start_menu(win, MENU_BEHAVE_STANDARD);
-        add_menu_heading(win,
-                         "    glyph  glyph identifier                        "
-                         "     sym   clr customcolor unicode utf8");
+        const char *heading = iflags.menu_tab_sep
+                        ? "glyph\tglyph identifier\tsym\tclr\tcustomcolor\tunicode\tutf8"
+                        : "    glyph  glyph identifier                        "
+                          "     sym   clr customcolor unicode utf8";
+        add_menu_heading(win, heading);
         Sprintf(bufa, "%s: colorcount=%ld %s", wizcustom,
                 (long) iflags.colorcount,
                 gs.symset[PRIMARYSET].name ? gs.symset[PRIMARYSET].name
@@ -1964,7 +2070,7 @@ wiz_custom(void)
                     known_handling[gs.symset[PRIMARYSET].handling]);
         }
         Sprintf(buf, "%s", bufa);
-        wizcustom_glyphids(win);
+        wizcustom_glyphnames(win);
         end_menu(win, bufa);
         n = select_menu(win, PICK_NONE, &pick_list);
         destroy_nhwindow(win);
@@ -1975,8 +2081,8 @@ wiz_custom(void)
 #endif
         if (n >= 1)
             free((genericptr_t) pick_list);
-        if (glyphid_cache_status())
-            free_glyphid_cache();
+        if (glyphname_hash_indices_loaded())
+            empty_glyphname_hash_indices();
         docrt();
     } else
         pline(unavailcmd, ecname_from_fn(wiz_custom));
@@ -1989,10 +2095,8 @@ wizcustom_callback(winid win, int glyphnum, char *id)
     extern glyph_map glyphmap[MAX_GLYPH];
     glyph_map *cgm;
     int clr = NO_COLOR;
-    char buf[BUFSZ], bufa[BUFSZ], bufb[BUFSZ], bufc[BUFSZ], bufd[BUFSZ],
-        bufu[BUFSZ];
+    char buf[BUFSZ], bufa[BUFSZ], bufb[BUFSZ], bufc[BUFSZ], bufu[BUFSZ];
     anything any;
-    uint8 *cp;
 
     if (win && id) {
         cgm = &glyphmap[glyphnum];
@@ -2001,24 +2105,35 @@ wizcustom_callback(winid win, int glyphnum, char *id)
             cgm->u ||
 #endif
             cgm->customcolor != 0) {
-            Sprintf(bufa, "[%04d] %-44s", glyphnum, id);
-            Sprintf(bufb, "'\\%03d' %02d",
-                    gs.showsyms[cgm->sym.symidx], cgm->sym.color);
-            Sprintf(bufc, "%011lx", (unsigned long) cgm->customcolor);
+            if (iflags.menu_tab_sep) {
+                Sprintf(bufa, "[%04d]\t%s\t", glyphnum, id);
+                Sprintf(bufb, "'\\%03d'\t%02d\t",
+                        gs.showsyms[cgm->sym.symidx], cgm->sym.color);
+                Sprintf(bufc, "%011lx\t", (unsigned long) cgm->customcolor);
+            } else {
+                Sprintf(bufa, "[%04d] %-45s", glyphnum, id);
+                Sprintf(bufb, "'\\%03d' %02d ",
+                        gs.showsyms[cgm->sym.symidx], cgm->sym.color);
+                Sprintf(bufc, "%011lx ", (unsigned long) cgm->customcolor);
+            }
             bufu[0] = '\0';
 #ifdef ENHANCED_SYMBOLS
             if (cgm->u && cgm->u->utf8str) {
+                uint8 *cp;
+                char sep = iflags.menu_tab_sep ? '\t' : ' ';
                 Sprintf(bufu, "U+%04lx", (unsigned long) cgm->u->utf32ch);
                 cp = cgm->u->utf8str;
                 while (*cp) {
-                    Sprintf(bufd, " <%d>", (int) *cp);
+                    char bufd[BUFSZ];
+                    Sprintf(bufd, "%c<%d>", sep, (int) *cp);
                     Strcat(bufu, bufd);
                     cp++;
+                    sep = ' ';
                 }
             }
 #endif
             any.a_int = glyphnum + 1; /* avoid 0 */
-            Snprintf(buf, sizeof buf, "%s %s %s %s", bufa, bufb, bufc, bufu);
+            Snprintf(buf, sizeof buf, "%s%s%s%s", bufa, bufb, bufc, bufu);
             add_menu(win, &nul_glyphinfo, &any, 0, 0, ATR_NONE, clr, buf,
                      MENU_ITEMFLAGS_NONE);
         }

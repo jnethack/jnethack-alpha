@@ -1,4 +1,4 @@
-/* NetHack 5.0	light.c	$NHDT-Date: 1773375430 2026/03/12 20:17:10 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.82 $ */
+/* $NHDT-Header: NetHack 5.0 light.c 2026/06/20_22:26:43 NetHack-5.0:1.90 $ */
 /* Copyright (c) Dean Luick, 1994                                       */
 /* NetHack may be freely redistributed.  See license for details.       */
 
@@ -303,7 +303,7 @@ show_transient_light(struct obj *obj, coordxy x, coordxy y)
 
     radius_squared = ls->range * ls->range;
     for (mon = fmon; mon; mon = mon->nmon) {
-        if (DEADMONSTER(mon) || (mon->isgd && !mon->mx))
+        if (DEADMONSTER(mon) || PARKEDMONSTER(mon))
             continue;
         /* light range is the radius of a circle and we're limiting
            canseemon() to a square enclosing that circle, but setting
@@ -343,7 +343,7 @@ transient_light_cleanup(void)
        so need to be replaced by "remembered, unseen monster" glyph */
     mtempcount = 0;
     for (mon = fmon; mon; mon = mon->nmon) {
-        if (DEADMONSTER(mon))
+        if (DEADMONSTER(mon) || PARKEDMONSTER(mon))
             continue;
         if (mon->mtemplit) {
             mon->mtemplit = 0;

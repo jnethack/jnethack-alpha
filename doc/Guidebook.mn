@@ -1,4 +1,6 @@
-.\" $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.614 $ $NHDT-Date: 1770881338 2026/02/11 23:28:58 $
+.\" $NHDT-Header: NetHack 5.0 Guidebook.mn 2026/09/25_23:45:30 NetHack-5.0:1.658 $
+.\" Copyright (c) Mike Stephenson 2002.
+.\" NetHack may be freely redistributed.  See license for details.
 .\"
 .\" This is an excerpt from the 'roff' man page from the 'groff' package.
 .\"+--
@@ -56,11 +58,11 @@
 .ds h0 NetHack Guidebook
 .ds h1 \" empty
 .ds h2 %
-.ds vr NetHack 5.0.0
+.ds vr NetHack 5.0.1
 .ds f0 \*(vr
 .ds f1 \" empty
 .\"DO NOT REMOVE NH_DATESUB .ds f2 Date(%B %-d, %Y)
-.ds f2 May 2, 2026
+.ds f2 December 23, 2026
 .
 .\" A note on some special characters:
 .\" \(lq = left double quote
@@ -3678,22 +3680,34 @@ OPTIONS=!legacy,autopickup,pickup_types:$\(dq=/!?+
 .ft
 .ed
 .lp HACKDIR
+[not available on Unix]
+.br
 Default location of files NetHack needs. On Windows HACKDIR
 defaults to the location of the NetHack.exe or NetHackw.exe file
 so setting HACKDIR to override that is not usually necessary or recommended.
 .lp LEVELDIR
+[not available on Unix]
+.br
 The location that in-progress level files are stored. Defaults to HACKDIR,
 must be writable.
 .lp SAVEDIR
+[not available on Unix]
+.br
 The location where saved games are kept. Defaults to HACKDIR, must be
 writable.
 .lp BONESDIR
+[not available on Unix]
+.br
 The location that bones files are kept. Defaults to HACKDIR, must be
 writable.
 .lp LOCKDIR
+[not available on Unix]
+.br
 The location that file synchronization locks are stored. Defaults to
 HACKDIR, must be writable.
 .lp TROUBLEDIR
+[not available on Unix]
+.br
 The location that a record of game aborts and self-diagnosed game problems
 is kept. Defaults to HACKDIR, must be writable.
 .\"
@@ -4414,8 +4428,10 @@ is used for the role, then a random one will be automatically chosen.
 .lp ""
 On some systems, the default is the player's user name;
 on others, there is no default and the player will be prompted.
-The former can made to behave like the latter by specifying a generic name
+The former can be made to behave like the latter by specifying a generic name
 such as ``player''.
+The GENERICUSERS= setting in sysconf controls which
+names are considered generic.
 Cannot be set with the \(oq\f(CRO\fP\(cq command.
 .lp "news    "
 Read the NetHack news file, if present (default on).
@@ -5687,7 +5703,7 @@ An entry that maps a sound file to a user-specified message pattern.
 Each SOUND entry is broken down into the following parts:
 .PS "sound index"
 .PL MESG
-message window mapping (the only one supported in 5.0.0);
+message window mapping (the only one supported in 5.0.0 and beyond);
 .PL msgtype
 optional; message type to use, see \(lqConfiguring Message Types\(rq
 .PL pattern
@@ -6155,7 +6171,7 @@ individually within your nethack.rc file.
 The format for defining a glyph representation is:
 .SD n
 .ft CR
-OPTIONS=glyph:\fIglyphid\fP/\fIU+nnnn\fP/\fIR-G-B\fP
+OPTIONS=glyph:\fIglyphname\fP/\fIU+nnnn\fP/\fIR-G-B\fP
 .ft
 .ED
 .pg
@@ -6163,17 +6179,17 @@ The window port that is active needs to provide support for displaying
 UTF-8 character sequences and explicit red-green-blue colors in order
 for the glyph representation to be visible.
 For example, the following line in your configuration file will cause
-the glyph representation for glyphid G_pool to use Unicode codepoint
+the glyph representation for glyphname G_pool to use Unicode codepoint
 U+224B and the color represented by R-G-B value 0-0-160:
 .SD n
 .ft CR
 OPTIONS=glyph:G_pool/U+224B/0-0-160
 .ft
 .ED
-The list of acceptable glyphid's can be produced by
-\fBnethack \-\-dumpglyphids\fP.
+The list of acceptable glyphnames can be produced by
+\fBnethack \-\-dumpglyphnames\fP.
 Individual NetHack glyphs can be specified using the G_ prefix,
-or you can use an S_ symbol for a glyphid and store the custom
+or you can use an S_ symbol for a glyphname and store the custom
 representation for all NetHack glyphs that would map to that
 particular symbol.
 .pg
@@ -6284,6 +6300,9 @@ escape command (!).  The syntax is the same as WIZARDS.
 EXPLORERS\ =\ A list of users who are allowed to use the explore mode.
 The syntax is the same as WIZARDS.
 .lp
+GENERICUSERS\ =\ A list of user names that should prompt ``Who are you?''
+rather than become a character's name.
+.lp
 MSGHANDLER\ =\ A path and filename of executable.  Whenever a message-window
 message is shown, NetHack runs this program.  The program will get
 the message as the only parameter.
@@ -6343,7 +6362,7 @@ Allows the following placeholders:
 .PL \f(CR%%\fP
 literal \(oq\f(CR%\fP\(cq
 .PL \f(CR%v\fP
-version (eg. \(lq\f(CR5.0.0\-0\fP\(rq)
+version (eg. \(lq\f(CR5.0.1\-0\fP\(rq)
 .PL \f(CR%u\fP
 game UID
 .PL \f(CR%t\fP
@@ -6375,7 +6394,7 @@ large unless it is actively maintained.
 .
 .lp
 CRASHREPORTURL\ =\ If set to
-\f(CRhttps://www.nethack.org/links/cr-37BETA.html\fP
+\f(CRhttps://www.nethack.org/links/cr-5.0.1.html\fP
 and support is compiled in, brings up a browser window pre-populated with
 the information needed to report a problem if the game panics or ends
 up in an internally inconsistent state, or if the #bugreport command is
@@ -6549,7 +6568,7 @@ developed NetHack 3.1 for the Amiga.
 \fBCarl Schelin\fP, \fBStephen Spackman\fP, \fBSteve VanDevender\fP,
 and \fBPaul Winner\fP, ported NetHack 3.1 to the PC.
 .pg
-\fBJon W{tte\fP and \fBHao-yang Wang\fP, with help from \fBRoss Brown\fP,
+\fB\*(JW\fP and \fBHao-yang Wang\fP, with help from \fBRoss Brown\fP,
 \fBMike Engber\fP, \fBDavid Hairston\fP, \fBMichael Hamel\fP,
 \fBJonathan Handler\fP, \fBJohnny Lee\fP, \fBTim Lennan\fP, \fBRob Menke\fP,
 and \fBAndy Swanson\fP, developed NetHack 3.1 for the Macintosh,
@@ -6716,7 +6735,7 @@ and had not gone through the process of debugging it as a suitable release,
 it was decided that the version numbers present on that code snapshot would
 be retired and never used in an official NetHack release.
 An announcement was posted on the NetHack Development Team's official
-.UR nethack.org
+.UR https://www.nethack.org
 website to that effect,
 stating that there would never be a 3.4.4, 3.5, or 3.5.0 official release
 version.
@@ -6852,7 +6871,7 @@ work with the msdos port and keep it alive.  Cross-compiling the MS-DOS
 port has helped make that possible and mostly painless.
 .pg
 People that contributed to the Windows port of NetHack 5.0 since the
-development of NetHack 5.0 begain over eleven years ago, included
+development of NetHack 5.0 began over eleven years ago, included
 \fBMichael Allison\fP, \fBDavid Cohrs\fP, \fBBart House\fP,
 \fBPasi Kallinen\fP, \fBAlex Kompel\fP, \fBDion Nicolaas\fP,
 \fBDerek S. Ray\fP and \fBYitzhak Sapir\fP.
@@ -6860,6 +6879,12 @@ development of NetHack 5.0 begain over eleven years ago, included
 With sadness, the devteam would like to acknowledge and remember the past
 contributions from the late \fBRon Van Iwaarden\fP, who was the sole maintainer
 of NetHack for OS/2 for several past NetHack releases. Ron will be missed.
+.pg
+NetHack 5.0.1 was released on December 23, 2026 containing over 200 bug
+and security fixes. NetHack 5.0.1 brought back support for old
+m68k Mac and Atari, and for PowerPC Mac thanks to \fBIngo Paschke\fP.
+\fBRay Chason\fP provided some needed modernization to X11 font-handling.
+\fBJoris Goosen\fP added a Nintendo 3DS port.
 .pg
 The official NetHack web site is maintained by \fBKen Lorber\fP
 at
@@ -6907,7 +6932,7 @@ Bart House	John Kallen	Pat Rankin
 Benson I. Margulies	John Rupley	Patric Mueller
 Bill Dyer	John S. Bien	Paul Winner
 Boudewijn Waijers	Johnny Lee	Pierre Martineau
-Bruce Cox	Jon W{tte	Ralf Brown
+Bruce Cox	\*(JW	Ralf Brown
 Bruce Holloway	Jonathan Handler	Ray Chason
 Bruce Mewborne	Joshua Delahunty	Richard Addison
 Cameron Root	Karl Garrison	Richard Beigel
@@ -6944,8 +6969,9 @@ Ingo Paschke	Mike Engber	Yitzhak Sapir
 .pg
 .\"Microsoft and MS-DOS are registered trademarks of Microsoft Corporation.
 .\"Lattice is a trademark of Lattice, Inc.
-.\"Atari and 1040ST are trademarks of Atari, Inc.
-.\"Amiga is a trademark of Commodore-Amiga, Inc
+.\"Atari and 1040ST are trademarks of Atari Interactive, Inc.
+.\"Amiga is a trademark of Commodore-Amiga, Inc.
+.\"Nintendo, Nintendo 3DS are trademarks of Nintendo Co., Ltd.
 .sm "Brand and product names are trademarks or registered trademarks \
 of their respective holders."
 .\"EOF

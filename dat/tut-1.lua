@@ -32,10 +32,10 @@ des.level_flags("mazelevel", "noflip",
 
 des.map([[
 ---------------------------------------------------------------------------
-|-.--|.......|......|..S....|.F.......|.............|.......|.............|
+|-.--|.......|......|..S....|.F.......|.............|........|............|
 |.-..........|......|--|....|.F.....|.|S-------.....|.....................|
-||.--|.......|..T......|....|.F.....|.|.......|.....|.......|.............|
-||.|.|.......|......|-.|....|.F.....|.|.......|.....|--------.............|
+||.--|.......|..T......|....|.F.....|.|.......|.....|........|............|
+||.|.|.......|......|-.|....|.F.....|.|.......|.....|---------............|
 ||.|.|.......|......||.|-.-----------.-.......|-S----.....................|
 |-+-S---------..---.||........................|...|.......................|
 |......|          |.-------------------.......|...|....--S----............|
@@ -60,12 +60,18 @@ des.teleport_region({ region = { 9,3, 9,3 } });
 
 -- TODO:
 --  - save (more of) hero state when entering
---  - quit-command should maybe exit the tutorial?
 
 -- turn on some newbie-friendly options
 nh.parse_config("OPTIONS=mention_walls");
 nh.parse_config("OPTIONS=mention_decor");
 nh.parse_config("OPTIONS=lit_corridor");
+
+-- BUG? this sets the movement-hint engraving to HJKL or 4286 depending on
+-- the setting of number_pad at the time the level is created, but it doesn't
+-- change to match new value if the player uses 'm O' to change number_pad
+-- while in the tutorial.
+-- [Don't bother with a complex fix; a player who can use 'm O' doesn't need
+-- the tutorial.]
 
 local movekeys = tut_key("movewest") .. " " ..
    tut_key("movesouth") .. " " ..
@@ -302,6 +308,7 @@ des.trap({ type = "magic portal", coord = { 66,2 }, seen = true });
 -- squeezing through small gaps
 
 des.engraving({ coord = { 69,12 }, type = "burn", text = "Can't get through?  You're carrying too much.", degrade = false });
+des.engraving({ coord = { 70,13 }, type = "burn", text = "Drop multiple items with '" .. tut_key("droptype") .. "'", degrade = false });
 
 -- try to squeeze over boulders, find a trap door
 
@@ -312,17 +319,19 @@ des.trap({ type = "trap door", coord = { 73,15 } });
 
 --
 
-des.engraving({ coord = { 60,2 }, type = "engrave", text = "Spellcasting", degrade = false });
+des.engraving({ coord = { 61,2 }, type = "engrave", text = "Spellcasting", degrade = false });
 if (u.uenmax < 5) then
    -- TODO: make sure hero has enough Pw to cast the spell (5 pw) instead?
+   -- TODO: this test is done at level creation. hero may have gained a level since then.
    -- TODO: ensure the first cast of this spell succeeds?
-   des.engraving({ coord = { 59,2 }, type = "engrave", text = "Unfortunately you don't have enough energy to cast spells.", degrade = false });
+   des.engraving({ coord = { 60,2 }, type = "engrave", text = "Unfortunately you don't have enough energy to cast spells.", degrade = false });
 end
+des.engraving({ coord = { 59,2 }, type = "engrave", text = "Use '" .. tut_key("showspells") .. "' to see what spells you know.", degrade = false });
 des.engraving({ coord = { 57,2 }, type = "engrave", text = "Pick up the spellbook with '" .. tut_key("pickup") .. "'", degrade = false });
 des.object({ coord = { 57,2 }, id = "spellbook of light", buc = "blessed" });
 des.engraving({ coord = { 55,2 }, type = "engrave", text = "Read the spellbook with '" .. tut_key("read") .. "'", degrade = false });
 des.engraving({ coord = { 53,2 }, type = "engrave", text = "Use '" .. tut_key("cast") .. "' to cast a spell", degrade = false });
-des.region(selection.area(53,01, 59, 3), "unlit");
+des.region(selection.area(53,01, 60, 3), "unlit");
 
 --
 

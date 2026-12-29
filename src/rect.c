@@ -1,4 +1,4 @@
-/* NetHack 5.0	rect.c	$NHDT-Date: 1596498203 2020/08/03 23:43:23 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.14 $ */
+/* $NHDT-Header: NetHack 5.0 rect.c 2026/06/20_22:26:43 NetHack-5.0:1.28 $ */
 /* Copyright (c) 1990 by Jean-Christophe Collet                   */
 /* NetHack may be freely redistributed.  See license for details. */
 

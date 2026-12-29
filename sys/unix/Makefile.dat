@@ -1,4 +1,4 @@
-#      NetHack Datafiles Makefile.dat $NHDT-Date: 1596486993 2020/08/03 20:36:33 $ $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.32 $
+# $NHDT-Header: NetHack 5.0 Makefile.dat 2026/09/30_14:47:34 NetHack-5.0:1.43 $
 # Copyright (c) 2018 by Pasi Kallinen
 # NetHack may be freely redistributed.  See license for details.
 
@@ -27,10 +27,12 @@ all:	$(VARDAT) spec_levs quest_levs
 
 x11tiles: ../util/tile2x11 ../win/share/monsters.txt ../win/share/objects.txt \
 				../win/share/other.txt \
-                                ../win/share/monsters.txt
+                                ../win/share/monsters.txt \
+				../win/share/decals.txt
 	../util/tile2x11 ../win/share/monsters.txt ../win/share/objects.txt \
 				../win/share/other.txt \
-                                -grayscale ../win/share/monsters.txt
+                                -grayscale ../win/share/monsters.txt \
+				../win/share/decals.txt
 
 beostiles: ../util/tile2beos ../win/share/monsters.txt \
 				../win/share/objects.txt \
@@ -74,17 +76,6 @@ nethack.icns: ../win/share/nhicns.uu
 Info.plist: ../win/Qt/Info.pli
 	cp ../win/Qt/Info.pli Info.plist
 
-../util/tile2img.ttp:
-	(cd ../util ; $(MAKE) tile2img.ttp)
-
-../util/xpm2img.ttp:
-	(cd ../util ; $(MAKE) xpm2img.ttp)
-nh16.img: ../util/tile2img.ttp ../win/share/monsters.txt \
-				../win/share/objects.txt ../win/share/other.txt
-	../util/tile2img.ttp nh16.img
-
-rip.img: ../util/xpm2img.ttp
-	../util/xpm2img.ttp ../win/X11/rip.xpm rip.img
 title.img:
 	# cp ../win/gem/title.img title.img
 	$(UUDECODE) ../win/gem/title.uu
@@ -93,6 +84,8 @@ GEM_RSC.RSC:
 	# cp ../win/gem/GEM_RSC.RSC GEM_RSC.RSC
 	$(UUDECODE) ../win/gem/gem_rsc.uu
 
+nhdat: $(DATDLB)
+	( LC_ALL=C ; ../util/dlb cf nhdat $(DATDLB) )
 
 data:	data.base ../util/makedefs
 	../util/makedefs -d
@@ -129,7 +122,7 @@ clean:
 spotless: clean
 	-rm -f nhdat $(VARDAT) \
 		x11tiles pet_mark.xbm pilemark.xbm rip.xpm mapbg.xpm \
-		rip.img GEM_RSC.RSC title.img nh16.img NetHack.ad \
+		GEM_RSC.RSC title.img NetHack.ad \
 		nhsplash.xpm nhtiles.bmp beostiles
 
 #eof#

@@ -1,22 +1,23 @@
-         NetHack 5.0.0 -- General information
+         NetHack 5.0.1 -- General information
 
 NetHack 5.0 is an enhancement to the dungeon exploration game NetHack,
 which is a distant descendent of Rogue and Hack, and a direct descendent
 of NetHack 3.6.
 
-NetHack 5.0.0 is a release of NetHack. As a .0 version, there may be some
-bugs encountered. Constructive suggestions, GitHub pull requests, and bug
-reports are all welcome and encouraged.
+NetHack 5.0.1 is a release of NetHack that follows NetHack 5.0.0.
+It consists of over 200 bug and security fixes.
 
-The file doc/fixes5-0-0.txt in the source distribution contains a full list
-of fixes and changes as they were committed. The text in there was written
-for the development team's own use and is provided  "as is", so please do
-not ask us to further explain the entries in that file. Some entries might
-be considered "spoilers", particularly in the "new features" section.
+It is recommended that everyone upgrade to NetHack 5.0.1.
 
-Along with the game improvements and bug fixes, NetHack 5.0 strives to make
-some general architectural improvements to the game or to its building
-process. Among them, 5.0 has:
+The file doc/fixes5-0-1.txt in the source distribution has a list of all the
+changes made since NetHack 5.0.0.
+
+Constructive suggestions, GitHub pull requests, and bug reports are all
+welcome and encouraged for NetHack 5.0.1.
+
+
+NetHack 5.0 has made some general architectural improvements to the game or
+to its building process. Among them, 5.0 has:
 
  *  The source code is compliant with the C99 standard.
 
@@ -30,13 +31,6 @@ process. Among them, 5.0 has:
     "yacc and lex"-based dungeon compiler, and the quest text file processing
     previously done by NetHack's "makedefs" utility, have been replaced with
     Lua text alternatives that are loaded and processed by the game during play.
-
-Here are some other general notes on the changes in NetHack 5.0 that were not
-considered spoilers:
- -  automatic annotation "gateway to Moloch's Sanctum" for vibrating square
-        level once that square's location becomes known (found or magic
-        mapped); goes away once sanctum temple is found (entered or high altar
-        mapped)
 
                         - - - - - - - - - - -
 
@@ -88,8 +82,8 @@ Please read items (1), (2) and (3) BEFORE doing anything with your new code.
         Intel Pentium or better running Windows 10 or 11
             [compiles, runs]
         Intel-based, or Apple M1, M2, M3, M4, M5 Macs running
+            macOS 10.11 (El Capitan) to macOS 27 (Golden Gate)
             [compiles, runs]
-            macOS 10.11 (El Capitan) to macOS 26 (Tahoe) [compile, run]
             (follow the instructions in sys/unix/NewInstall.unx)
         Intel 80386 or greater running MS-DOS with DPMI
             [cross-compiles on Linux, runs on MS-DOS, emulator/dosbox]
@@ -99,8 +93,29 @@ Please read items (1), (2) and (3) BEFORE doing anything with your new code.
             Running requires Kickstart 39+
             6 MB free RAM minimum (8 MB recommended)
             Hard drive with ~5 MB free space
+        Nintendo 3DS, all models
+            [cross-compiles on Linux or macOS, runs on 3DS or emulator]
+            built via devkitARM and libctru; see sys/3ds/README.3ds for
+            install and play instructions, and the file "Cross-compiling"
+            (case sample B8) for obtaining the toolchain
 
-    There has also been some success runing/comiling on:
+    NetHack 5.0.1 restores support for the following platforms:
+
+        68k Macintosh (68020 or later) running System 7.0 or later
+            [cross-compiles on Linux with Retro68, runs on Mac or in QEMU]
+            Requires 32-bit addressing
+            6 MB free RAM minimum (8 MB recommended)
+        PowerPC Macintosh running System 7.x through Mac OS 9
+            [cross-compiles on Linux with Retro68 to native PowerPC code]
+            6 MB free RAM minimum (8 MB recommended)
+        Atari ST/STE, TT or Falcon running GEM under TOS, EmuTOS,
+            MagiC or FreeMiNT with XaAES
+            [cross-compiles on Linux, runs on Atari or in Hatari]
+            6 MB RAM minimum
+            VGA-class display (640x480 with 16 colors)
+            (see sys/atari/README.tos and sys/atari/README.Crosscompiling)
+
+    There has also been some success running/compiling on:
         OpenVMS (aka VMS) V8.4 on Alpha and on Integrity/Itanium/IA64
         OpenVMS (ask VMS) V9.2-3 on x86-64
 
@@ -142,13 +157,13 @@ If a feature is not accepted you are free, of course, to post the patches
 to the net yourself and let the marketplace decide their worth.
 
 All of this amounts to the following:  If you decide to apply a free-lanced
-patch to your 3.6 code, you are welcome to do so, of course, but we won't
-be able to provide support or receive bug reports for it.
+patch to your NetHack 5.0 code, you are welcome to do so, of course, but we
+won't be able to provide support or receive bug reports for it.
 
 In our own patches, we will assume that your code is synchronized with ours.
 
                   -- Good luck, and happy Hacking --
 
-# $NHDT-Date: 1652133501 2022/05/09 21:58:21 $ $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.97 $
-# Copyright (c) 2012 by Michael Allison
+# $NHDT-Header: NetHack 5.0 README 2026/12/15_13:07:53 NetHack-5.0:1.118 $
+# Copyright (c) 2026 by Michael Allison
 # NetHack may be freely redistributed.  See license for details.

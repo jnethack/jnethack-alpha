@@ -1,4 +1,4 @@
-/* NetHack 5.0	alloc.c	$NHDT-Date: 1737281026 2025/01/19 02:03:46 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.38 $ */
+/* $NHDT-Header: NetHack 5.0 alloc.c 2026/06/20_22:26:43 NetHack-5.0:1.44 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -13,7 +13,7 @@
 #include "nhlua.h"
 #endif
 
-
+extern FILE *fopen_userfile(const char *, const char *) NONNULLPTRS;
 /*#define FITSint(x) FITSint_(x, __func__, __LINE__)*/
 extern int FITSint_(LUA_INTEGER, const char *, int) NONNULLARG2;
 /*#define FITSuint(x) FITSuint_(x, __func__, __LINE__)*/
@@ -144,7 +144,7 @@ heapmon_init(void)
     char *logname = getenv("NH_HEAPLOG");
 
     if (logname && *logname)
-        heaplog = fopen(logname, "w");
+        heaplog = fopen_userfile(logname, "w");
     tried_heaplog = TRUE;
 }
 

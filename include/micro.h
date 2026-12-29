@@ -1,4 +1,4 @@
-/* NetHack 5.0	micro.h	$NHDT-Date: 1596498546 2020/08/03 23:49:06 $  $NHDT-Branch: NetHack-3.7 $:$NHDT-Revision: 1.12 $ */
+/* $NHDT-Header: NetHack 5.0 micro.h 2026/06/20_22:26:43 NetHack-5.0:1.16 $ */
 /*      Copyright (c) 2015 by Kenneth Lorber              */
 /* NetHack may be freely redistributed.  See license for details. */
 

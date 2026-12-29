@@ -1,5 +1,5 @@
 /* vim:set cin ft=c sw=4 sts=4 ts=8 et ai cino=Ls\:0t0(0 : -*- mode:c;fill-column:80;tab-width:8;c-basic-offset:4;indent-tabs-mode:nil;c-file-style:"k&r" -*-*/
-/* NetHack 5.0 cursinit.c */
+/* $NHDT-Header: NetHack 5.0 cursinit.c 2026/11/07_00:29:29 NetHack-5.0:1.58 $ */
 /* Copyright (c) Karl Garrison, 2010. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -7,6 +7,7 @@
 #include "hack.h"
 #include "wincurs.h"
 #include "cursinit.h"
+#include "cursmisc.h"
 
 /* Initialization and startup functions for curses interface */
 
@@ -300,30 +301,29 @@ curses_create_main_windows(void)
 static int pairs_used = 0;
 static int colors_used = 0;
 
-/* create a new color */
+/* create a new color; returns -1 if that isn't possible */
 int
 curses_init_rgb(int r, int g, int b)
 {
     if (!can_change_color())
-        return 0;
+        return -1;
 
-    if (colors_used < COLORS - 1) {
-        colors_used++;
-        init_color(colors_used, r*4, g*4, b*4);
-        return colors_used;
-    }
-    return 0;
+    /* init_color() takes components in the range 0..1000 */
+    if (colors_used < COLORS - 1
+        && init_color(colors_used + 1, r * 1000 / 255, g * 1000 / 255,
+                      b * 1000 / 255) == OK)
+        return ++colors_used;
+    return -1;
 }
 
-/* create a new foreground/background combination */
+/* create a new foreground/background combination; returns the default
+   pair 0 if that isn't possible */
 int
 curses_init_pair(int fg, int bg)
 {
-    if (pairs_used < COLOR_PAIRS - 1) {
-        pairs_used++;
-        init_pair(pairs_used, fg, bg);
-        return pairs_used;
-    }
+    if (pairs_used < COLOR_PAIRS - 1
+        && init_pair(pairs_used + 1, fg, bg) == OK)
+        return ++pairs_used;
     return 0;
 }
 
@@ -334,18 +334,18 @@ curses_init_nhcolors(void)
     /* COLOR_foo + 8 means COLOR | A_BOLD when COLORS < 16 */
     /* otherwise assume the terminal has least 16 different colors */
     /* these map to the NetHack CLR_ defines */
-    static const int fg_clr[16] = {
+    static const int basic_fg_clr[16] = {
         COLOR_BLACK, COLOR_RED, COLOR_GREEN, COLOR_YELLOW,
         COLOR_BLUE,  COLOR_MAGENTA, COLOR_CYAN, COLOR_WHITE,
         -1, COLOR_RED + 8, COLOR_GREEN + 8, COLOR_YELLOW + 8,
         COLOR_BLUE + 8, COLOR_MAGENTA + 8, COLOR_CYAN + 8, COLOR_WHITE + 8
     };
-    static const int bg_clr[8] = {
+    static const int bg_clr[CURSES_NUM_BACKGROUND_COLORS] = {
         -1, COLOR_RED, COLOR_GREEN, COLOR_YELLOW,
         COLOR_BLUE, COLOR_MAGENTA, COLOR_CYAN, COLOR_WHITE
     };
     int bg, nhclr;
-    int maxc = (COLORS >= 16) ? 16 : 8;
+    int maxc = curses_has_256color() ? 256 : (COLORS >= 16) ? 16 : 8;
 
     if (!has_colors())
         return;
@@ -353,8 +353,9 @@ curses_init_nhcolors(void)
     use_default_colors();
 
     for (nhclr = CLR_BLACK; nhclr < maxc; nhclr++) {
-        for (bg = 0; bg < 8; bg++) {
-            init_pair((maxc * bg) + nhclr + 1, fg_clr[nhclr], bg_clr[bg]);
+        for (bg = 0; bg < CURSES_NUM_BACKGROUND_COLORS; bg++) {
+            int fg_color = (nhclr < 16) ? basic_fg_clr[nhclr] : nhclr;
+            init_pair((maxc * bg) + nhclr + 1, fg_color, bg_clr[bg]);
         }
     }
 
@@ -744,6 +745,12 @@ curses_character_dialog(const char **choices, const char *prompt)
 void
 curses_init_options(void)
 {
+#ifdef PDCURSES
+    int display_height = 0, display_width = 0;
+#if defined(WIN32) && !defined(WIN32CON)
+    int alt_display_height = 0, alt_display_width = 0;
+#endif
+#endif
     /* change these from set_gameview to set_in_game */
     set_wc_option_mod_status(WC_ALIGN_MESSAGE | WC_ALIGN_STATUS, set_in_game);
 
@@ -761,11 +768,18 @@ curses_init_options(void)
        terminal size programmatically.  If the user does not specify a
        size in the config file, we will set it to a nice big 32x110 to
        take advantage of some of the nice features of this windowport. */
-    if (iflags.wc2_term_cols == 0)
-        iflags.wc2_term_cols = 110;
-    if (iflags.wc2_term_rows == 0)
-        iflags.wc2_term_rows = 32;
 
+    getmaxyx(base_term, display_height, display_width);
+#if defined(WIN32) && !defined(WIN32CON)
+    alt_display_width = get_approx_display_cols();
+    alt_display_height = get_approx_display_rows();
+    display_width = min(230, alt_display_width);
+    display_height = min(66, alt_display_height);
+#endif
+    if (iflags.wc2_term_cols == 0)
+        iflags.wc2_term_cols = display_width;
+    if (iflags.wc2_term_rows == 0)
+        iflags.wc2_term_rows = display_height;
     resize_term(iflags.wc2_term_rows, iflags.wc2_term_cols);
     getmaxyx(base_term, term_rows, term_cols);
 
