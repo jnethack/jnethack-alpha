@@ -1,3 +1,8 @@
+2026-12-30  SHIRAKATA Kentaro  <argrath@ub32.org>
+
+	* unix/tty対応
+	* 翻訳追加修正
+
 2026-09-23  SHIRAKATA Kentaro  <argrath@ub32.org>
 
 	* 次の問題を修正
