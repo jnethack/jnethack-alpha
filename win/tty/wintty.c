@@ -676,6 +676,7 @@ tty_askname(void)
     int c, ct, tryct = 0;
 #if 1 /*JP*/
     char ptmpname[PL_NSIZ];
+    int jskip = 0; /* 受け付けなかった文字の残りのバイト数 */
 #endif
 
 #ifdef SELECTSAVED
@@ -714,6 +715,7 @@ tty_askname(void)
         /* 多バイト文字の入力中にカーソル制御を出力しない */
         ttyDisplay->ingetlin++;
         term_curs_set(1);
+        jskip = 0;
 #endif
         while ((c = tty_nhgetch()) != '\n') {
             if (c == EOF)
@@ -724,6 +726,20 @@ tty_askname(void)
                 ct = 0;
                 break;
             } /* continue outer loop */
+#if 1 /*JP*/
+            if (c < 0x20 || c == 0x7f) {
+                jskip = 0;
+            } else if (jskip > 0) {
+                jskip--;
+                continue;
+            } else if (jcharlen_ocode(c) > 1
+                       && ct + jcharlen_ocode(c) > (int) (sizeof ptmpname) - 1) {
+                /* 収まらない文字は受け付けず、残りのバイトも捨てる */
+                jskip = jcharlen_ocode(c) - 1;
+                tty_nhbell();
+                continue;
+            }
+#endif
 #if defined(WIN32CON)
             if (c == '\003')
                 bail("^C abort.\n");
@@ -738,6 +754,11 @@ tty_askname(void)
                     int w, n = jlastchar_ocode(ptmpname, ct, &w);
 
                     ct -= n;
+#ifdef WIN32CON
+                    /* 未完成の文字は表示されていないので、カーソルだけ戻す */
+                    if (w == 0)
+                        ttyDisplay->curx -= n;
+#endif
                     while (w-- > 0) {
 #endif
 #ifdef WIN32CON
@@ -823,7 +844,7 @@ tty_askname(void)
 #else
         /* ptmpname は出力コードなので、出力コードの文字の境界で切る */
         ptmpname[ct] = 0;
-        ct -= offset_in_kanji_ocode(ptmpname, ct);
+        ct -= jincomplete_ocode(ptmpname, ct);
         ptmpname[ct] = 0;
 #endif
     } while (ct == 0);

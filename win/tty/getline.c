@@ -62,6 +62,7 @@ hooked_tty_getlin(
     boolean doprev = FALSE;
 #if 1 /*JP*/
     unsigned int uc;
+    int jskip = 0; /* 受け付けなかった文字の残りのバイト数 */
 #endif
 
     if (ttyDisplay->toplin == TOPLINE_NEED_MORE && !(cw->flags & WIN_STOP))
@@ -110,6 +111,19 @@ hooked_tty_getlin(
 #if 1 /*JP*/
         uc = (unsigned char)c;
         uc &= 0377;
+        if (c == EOF || uc < 0x20 || uc == 0x7f) {
+            jskip = 0;
+        } else if (jskip > 0) {
+            jskip--;
+            continue;
+        } else if (jcharlen_ocode(uc) > 1
+                   && (bufp - obufp + jcharlen_ocode(uc) > BUFSZ - 1
+                       || bufp - obufp + jcharlen_ocode(uc) > COLNO)) {
+            /* 収まらない文字は受け付けず、残りのバイトも捨てる */
+            jskip = jcharlen_ocode(uc) - 1;
+            tty_nhbell();
+            continue;
+        }
 #endif
         if (c == '\033' || c == EOF) {
             if (c == EOF)
