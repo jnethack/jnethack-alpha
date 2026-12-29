@@ -657,6 +657,55 @@ offset_in_kanji_ocode(const char *ss, int pos)
 }
 
 /*
+ * 出力コードの文字列 s の先頭 len バイトのうち、最後の1文字のバイト数を返す
+ * wp が NULL でなければ、その文字の表示幅を入れる
+ * ユーザー入力の削除に必要
+ */
+int
+jlastchar_ocode(const char *ss, int len, int *wp)
+{
+    const unsigned char *s = (const unsigned char *) ss;
+    int i = 0, l = 0, w = 0;
+
+    while (i < len) {
+        unsigned int c = s[i];
+
+        if (c < 0x80) {
+            l = 1;
+            w = 1;
+        } else if (output_kcode == UTF8) {
+            l = (c >= 0xf0) ? 4 : (c >= 0xe0) ? 3 : (c >= 0xc0) ? 2 : 1;
+            /* 半角カナ (U+FF61-U+FF9F) は1桁 */
+            if (l == 3 && i + 2 < len && c == 0xef
+                && ((s[i + 1] == 0xbd && s[i + 2] >= 0xa1)
+                    || (s[i + 1] == 0xbe && s[i + 2] <= 0x9f)))
+                w = 1;
+            else
+                w = 2;
+        } else if (output_kcode == EUC) {
+            /* 半角カナは 8e xx で1桁、補助漢字は 8f xx xx */
+            l = (c == 0x8f) ? 3 : 2;
+            w = (c == 0x8e) ? 1 : 2;
+        } else {
+            /* SJIS: 半角カナは1バイトで1桁 */
+            if ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc)) {
+                l = 2;
+                w = 2;
+            } else {
+                l = 1;
+                w = 1;
+            }
+        }
+        if (i + l > len)
+            l = len - i;
+        i += l;
+    }
+    if (wp)
+        *wp = w;
+    return l;
+}
+
+/*
  * 漢字文字列を指定された位置で切り詰める
  */
 void

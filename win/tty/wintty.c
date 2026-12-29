@@ -710,6 +710,11 @@ tty_askname(void)
         tty_curs(BASE_WINDOW, (int) (sizeof who_are_you),
                  wins[BASE_WINDOW]->cury - 1);
         ct = 0;
+#if 1 /*JP*/
+        /* 多バイト文字の入力中にカーソル制御を出力しない */
+        ttyDisplay->ingetlin++;
+        term_curs_set(1);
+#endif
         while ((c = tty_nhgetch()) != '\n') {
             if (c == EOF)
                 c = '\033';
@@ -725,11 +730,16 @@ tty_askname(void)
 #endif
             /* some people get confused when their erase char is not ^H */
             if (c == '\b' || c == '\177') {
-#if 1 /*JP*/
-            moreback:
-#endif
                 if (ct) {
+#if 0 /*JP*/
                     ct--;
+#else
+                    /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
+                    int w, n = jlastchar_ocode(ptmpname, ct, &w);
+
+                    ct -= n;
+                    while (w-- > 0) {
+#endif
 #ifdef WIN32CON
                     ttyDisplay->curx--;
 #endif
@@ -746,18 +756,10 @@ tty_askname(void)
                     (void) putchar(' ');
                     (void) putchar('\b');
 #endif
-                }
 #if 1 /*JP*/
-                {
-                    int n;
-                    n = offset_in_kanji_ocode(ptmpname, ct);
-                    if (n > 0) {
-                        /* 後で1バイト引かれるのでその分はここでは引かない */
-                        ct = ct - (n - 1);
-                        goto moreback;
                     }
-                }
 #endif
+                }
                 continue;
             }
 #if defined(UNIX) || defined(VMS)
@@ -799,7 +801,8 @@ tty_askname(void)
 /*JP
                 (void) putchar(c);
 */
-                (void) jputchar(c);
+                /* 入力は出力コードのままなので変換せずにエコーバックする */
+                (void) cputchar(c);
 #endif
 #if 0 /*JP*/
                 svp.plname[ct++] = c;
@@ -811,11 +814,17 @@ tty_askname(void)
 #endif
             }
         }
+#if 1 /*JP*/
+        ttyDisplay->ingetlin--;
+        term_curs_set(ttyDisplay->ingetlin > 0 ? 1 : 0);
+#endif
 #if 0 /*JP*/
         svp.plname[ct] = 0;
 #else
+        /* ptmpname は出力コードなので、出力コードの文字の境界で切る */
         ptmpname[ct] = 0;
-        truncate_japanese(ptmpname, strlen(ptmpname));
+        ct -= offset_in_kanji_ocode(ptmpname, ct);
+        ptmpname[ct] = 0;
 #endif
     } while (ct == 0);
 

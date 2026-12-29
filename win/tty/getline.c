@@ -183,14 +183,12 @@ hooked_tty_getlin(
             addtopl(obufp);
         }
         if (c == erase_char || c == '\b') {
-#if 1 /*JP*/
-        moreback:
-#endif
             if (bufp != obufp) {
 #ifdef NEWAUTOCOMP
                 char *i;
 
 #endif /* NEWAUTOCOMP */
+#if 0 /*JP*/
                 bufp--;
 #ifndef NEWAUTOCOMP
                 putsyms("\b \b"); /* putsym converts \b */
@@ -202,19 +200,31 @@ hooked_tty_getlin(
                     putsyms("\b");
                 *bufp = 0;
 #endif                            /* NEWAUTOCOMP */
+#else
+                /* 1文字分のバイトを消し、画面はその表示幅だけ消す */
+                int k, w, n = jlastchar_ocode(obufp, (int) (bufp - obufp), &w);
+
+                bufp -= n;
+#ifndef NEWAUTOCOMP
+                for (k = 0; k < w; k++)
+                    putsyms("\b \b");
+#else
+                /* 消した文字の後ろの補完の候補 (ASCII) も空白で消して戻る */
+                for (k = 0; k < w; k++)
+                    putsyms("\b");
+                for (k = 0; k < w; k++)
+                    putsyms(" ");
+                for (i = bufp + n; *i; ++i)
+                    putsyms(" ");
+                for (k = 0; k < w; k++)
+                    putsyms("\b");
+                for (i = bufp + n; *i; ++i)
+                    putsyms("\b");
+                *bufp = 0;
+#endif
+#endif /*JP*/
             } else
                 tty_nhbell();
-#if 1 /*JP*/
-            {
-                int n;
-                n = offset_in_kanji_ocode(tmp, bufp - tmp);
-                if (n > 0) {
-                    /* 後で1バイト引かれるのでその分はここでは引かない */
-                    bufp = bufp - (n - 1);
-                    goto moreback;
-                }
-            }
-#endif
         } else if (c == '\n' || c == '\r') {
 #ifndef NEWAUTOCOMP
             *bufp = 0;
@@ -264,6 +274,7 @@ hooked_tty_getlin(
             }
         } else if (c == kill_char || c == '\177') { /* Robert Viduya */
             /* this test last - @ might be the kill_char */
+#if 0 /*JP*/
 #ifndef NEWAUTOCOMP
             while (bufp != obufp) {
                 bufp--;
@@ -276,6 +287,26 @@ hooked_tty_getlin(
                 putsyms("\b \b");
             *bufp = 0;
 #endif /* NEWAUTOCOMP */
+#else
+            {
+                /* 1文字ずつ、そのバイト数と表示幅で消す */
+                int k, w, n, cols = 0;
+
+#ifdef NEWAUTOCOMP
+                /* 補完の候補 (ASCII) を空白で消して、その分も戻る */
+                for (; bufp[cols]; ++cols)
+                    putsyms(" ");
+#endif
+                while (bufp != obufp) {
+                    n = jlastchar_ocode(obufp, (int) (bufp - obufp), &w);
+                    bufp -= n;
+                    cols += w;
+                }
+                for (k = 0; k < cols; k++)
+                    putsyms("\b \b");
+                *bufp = 0;
+            }
+#endif /*JP*/
         } else
             tty_nhbell();
     }
